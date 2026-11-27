@@ -152,6 +152,26 @@ describe("find_all_stmt_lines", function()
     assert.same({ 1, 2 }, ts_stmt.find_all_stmt_lines(buf, 1, 2))
   end)
 
+  it("does not split a statement at a stranded COLLATE tail", function()
+    -- `... WHERE a = b COLLATE utf8mb4_bin;` closes the statement right
+    -- after the comparison and strands `COLLATE utf8mb4_bin` as a top-level
+    -- ERROR sibling. Run-file would otherwise execute it as its own chunk.
+    local buf = make_buf({ "SELECT * FROM t WHERE a = b COLLATE utf8mb4_bin;", "SELECT 2;" })
+    assert.same({ 1, 2 }, ts_stmt.find_all_stmt_lines(buf, 1, 2))
+  end)
+
+  it("does not split a multi-line statement at a COLLATE line", function()
+    local buf = make_buf({
+      "SELECT id FROM menu",
+      "WHERE identifier = @rootIdentifier",
+      "COLLATE utf8mb4_unicode_ci",
+      "LIMIT 1;",
+      "SELECT 2;",
+    })
+    assert.same({ 1, 5 }, ts_stmt.find_all_stmt_lines(buf, 1, 5))
+    assert.same({ 1, 4 }, ts_stmt.find_stmt_span(buf, 3))
+  end)
+
   it("works within a sub-range", function()
     local buf = make_buf({ "SELECT 1;", "SELECT 2;", "SELECT 3;", "SELECT 4;" })
     local lines = ts_stmt.find_all_stmt_lines(buf, 2, 4)
@@ -196,6 +216,69 @@ describe("find_error_nodes", function()
     local buf = make_buf({ "SET NAMES utf8;", "SELECT 1;" })
     local errors = ts_stmt.find_error_nodes(buf)
     assert.same({}, errors, "SET is a false positive, should be filtered")
+  end)
+
+  it("does not flag the COLLATE expression operator", function()
+    -- tree-sitter-sql knows COLLATE only as a column attribute. The ISO
+    -- `expr COLLATE <name>` operator strands an ERROR in several shapes
+    -- depending on where the parser gave up (see
+    -- is_collate_operator_fragment); all of them are valid SQL.
+    local stmts = {
+      -- the reported case: a user variable compared against a column
+      "SELECT id FROM menu WHERE identifier = @rootIdentifier COLLATE utf8mb4_unicode_ci LIMIT 1;",
+      -- ① the clause itself, stranded at the program/from/update level
+      "SELECT * FROM t WHERE a = b COLLATE utf8mb4_bin;",
+      "SELECT * FROM t WHERE a = b COLLATE utf8mb4_bin GROUP BY c;",
+      "SELECT * FROM t HAVING a = b COLLATE utf8mb4_bin;",
+      "SELECT * FROM t ORDER BY a COLLATE utf8mb4_bin;",
+      "SELECT * FROM t WHERE a = b COLLATE utf8mb4_bin COLLATE utf8mb4_general_ci;",
+      "UPDATE t SET a = b COLLATE utf8mb4_bin WHERE id = 1;",
+      "SET @rootIdentifier = 'activityManagement' COLLATE utf8mb4_unicode_ci;",
+      -- nested in binary_expression / parenthesized_expression
+      "SELECT * FROM t WHERE a COLLATE utf8mb4_bin = b;",
+      "SELECT * FROM t WHERE (a = b COLLATE utf8mb4_bin);",
+      -- ② only the name survives; the keyword was swallowed before it
+      "SELECT name COLLATE utf8mb4_bin FROM t;",
+      "SELECT COUNT(*) COLLATE utf8mb4_bin FROM t;",
+      "SELECT * FROM t COLLATE utf8mb4_bin;",
+      "SELECT * FROM t COLLATE `utf8mb4_bin`;",
+      "SELECT * FROM t COLLATE \"C\";",
+      "SELECT * FROM t ORDER BY a COLLATE pg_catalog.\"C\";",
+      -- ③ operand + keyword; the name opens the next sibling
+      "SELECT a COLLATE utf8mb4_bin AS x FROM t;",
+      "CREATE TABLE t (c VARCHAR(10) COLLATE utf8mb4_bin);",
+      "ALTER TABLE t MODIFY c VARCHAR(10) COLLATE utf8mb4_bin;",
+    }
+    for _, sql in ipairs(stmts) do
+      local buf = make_buf({ sql })
+      local errors = ts_stmt.find_error_nodes(buf, "mysql")
+      assert.same({}, errors, sql)
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
+  end)
+
+  it("keeps a COLLATE with no collation name flagged", function()
+    local stmts = {
+      "SELECT * FROM t WHERE a = b COLLATE;",
+      "SELECT * FROM t WHERE a = b COLLATE 123;",
+      "SELECT * FROM t WHERE a = b COLLATE utf8mb4_bin,;",
+      "SELECT a COLLATE ORDER BY b FROM t;",
+      "SELECT * FROM t WHERE a = b COLLATE utf8mb4_bin SELECT 2;",
+      -- a clause with nothing to apply to is not the operator
+      "COLLATE utf8mb4_bin;",
+      "SELECT 1; COLLATE utf8mb4_bin;",
+      -- COLLATE is infix: a missing left operand is a real error
+      "SELECT * FROM t WHERE a = COLLATE utf8mb4_bin;",
+      "UPDATE t SET a = COLLATE utf8mb4_bin WHERE id = 1;",
+      "SELECT * FROM t WHERE COLLATE utf8mb4_bin = b;",
+      "SELECT COLLATE utf8mb4_bin AS x FROM t;",
+    }
+    for _, sql in ipairs(stmts) do
+      local buf = make_buf({ sql })
+      local errors = ts_stmt.find_error_nodes(buf, "mysql")
+      assert.is_true(#errors > 0, sql .. " must stay flagged")
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
   end)
 
   it("does not flag DESC/DESCRIBE as error", function()
@@ -1091,6 +1174,16 @@ describe("known-error-construct re-highlight (syntax.highlight_known_error_const
     local kinds = construct_marks(buf)
     assert.is_true(vim.tbl_contains(kinds, "Normal"), "the valid clone statement must not stay @error red")
     assert.is_true(vim.tbl_contains(kinds, "Statement"), "CREATE/TABLE/LIKE must be highlighted")
+  end)
+
+  it("recolors the COLLATE expression operator", function()
+    -- Shape ② (only the name is in the ERROR) carries no `collate` in its own
+    -- text, so this only works because the highlight path shares
+    -- ts_stmt.is_collate_operator_fragment instead of a text marker.
+    local buf = make_buf({ "SELECT name COLLATE utf8mb4_bin FROM t;" })
+    syntax.highlight_known_error_constructs(buf)
+    assert.is_true(vim.tbl_contains(construct_marks(buf), "Normal"),
+      "a valid COLLATE operator must not stay @error red")
   end)
 
   it("recolors multiline MySQL CHECKSUM TABLE", function()

@@ -651,8 +651,33 @@ telemetry) and route both callers through one helper — `schema_cache.lua` is
 that helper now. And every `cache[k] = v` deserves the question "is `v` a
 result, or a failure dressed as one?"; never cache a failure as empty data.
 
+## 33. A parser false positive has several recovery shapes, and not all carry the keyword
+
+`WHERE identifier = @rootIdentifier COLLATE utf8mb4_unicode_ci` was reported
+as `Unexpected token: COLLATE utf8mb4_unicode_ci`. tree-sitter-sql has no
+production for the ISO `expr COLLATE <name>` operator (it only knows COLLATE
+as a column attribute, and gets that wrong too), so it strands an ERROR — in
+three different shapes: the whole clause as its own node, **only the name**
+(the keyword got swallowed into the previous sibling's text:
+`SELECT name COLLATE` + `utf8mb4_bin`), or **operand + keyword** with the name
+opening the next sibling. `syntax.lua`'s `KNOWN_CONSTRUCT_MARKERS` text scan
+cannot see shapes ②/③ at all — their text has no `collate` in it. And the
+shape-① node, when it lands at `program` level, was also treated as a
+statement of its own, so running with the cursor on that line executed a
+fragment.
+
+**Rule**: when filtering a grammar gap, probe the raw ERROR trees for several
+operand shapes rather than the one in the bug report, and decide from
+**siblings** (`prev_named_sibling`/`next_named_sibling`) when the keyword may
+be absorbed. If two modules need the same verdict, export the predicate from
+one (`ts_stmt.is_collate_operator_fragment`, consumed by `syntax.lua`) — do
+not mirror it. Since COLLATE is infix, a missing left operand
+(`WHERE a = COLLATE x`) must stay flagged; and a standalone `COLLATE x;` at
+the root is only a tail when nothing but whitespace/comments separates it
+from the previous statement (`continues_previous_statement`).
+
 ---
 
-*Latest: 2026-11-21 round-8 audit session (#32 one invalidation choke point for
-every execution path). When adding an entry, keep the format: what happened
+*Latest: 2026-11-27 COLLATE operator fix (#33 parser recovery shapes). When
+adding an entry, keep the format: what happened
 (with file:line) → the rule (an executable check to run).*

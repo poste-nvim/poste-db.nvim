@@ -15,6 +15,10 @@ local const = require("poste-db.constants")
 -- `dialect_mod`, not `dialect`: two functions below take a `dialect`
 -- parameter and would shadow the module binding.
 local dialect_mod = require("poste-db.dialect")
+-- The COLLATE operator's recovery shapes are decided by sibling nodes, not
+-- by the ERROR text, so that rule is shared from ts_stmt instead of being
+-- mirrored here (see ts_stmt.is_collate_operator_fragment).
+local ts_stmt = require("poste-db.ts_stmt")
 
 local _hl_setup_done = false
 
@@ -211,7 +215,7 @@ local KNOWN_CONSTRUCT_MARKERS = {
   "explain query plan", "query plan", "values", "or replace", "or ignore",
   "or abort", "or fail", "or rollback", "percentile_", "within group",
   "interval", "separator", "show ",
-  "create or replace", "invisible", "collate", "character set",
+  "create or replace", "invisible", "character set", "set names",
   "with totals", "array join", "group (order by",
 }
 
@@ -394,6 +398,12 @@ function M.highlight_known_error_constructs(buf, dialect)
       local known = false
       for _, marker in ipairs(KNOWN_CONSTRUCT_MARKERS) do
         if lower:find(marker, 1, true) then known = true break end
+      end
+      -- COLLATE operator shapes ②③ carry no `collate` in their own text (the
+      -- keyword sits in a sibling), so text markers alone cannot see them.
+      if not known and ts_stmt.is_collate_operator_fragment
+        and ts_stmt.is_collate_operator_fragment(node, buf) then
+        known = true
       end
       if not known and is_create_table_like(lower) then known = true end
       if not known and is_checksum_table(lower) then known = true end

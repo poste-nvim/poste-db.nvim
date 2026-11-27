@@ -56,6 +56,157 @@ local function is_limit_comma_fragment(node, buf)
   return text:match("^%s*,%s*%d+%s*;?%s*$") ~= nil
 end
 
+--- Keywords that can never open a collation name. Without this, the shape
+--- where the parser strands the operand (`SELECT a COLLATE` + `ORDER BY b`)
+--- would read ORDER as a collation and hide a real mistake.
+local COLLATE_NAME_REJECT = {
+  AS = true, FROM = true, WHERE = true, GROUP = true, ORDER = true,
+  HAVING = true, LIMIT = true, OFFSET = true, UNION = true, JOIN = true,
+  ON = true, AND = true, OR = true, NOT = true, NULL = true, SET = true,
+  VALUES = true, INTO = true, SELECT = true, USE = true, WITH = true,
+  WINDOW = true, ASC = true, DESC = true, IS = true, IN = true, LIKE = true,
+  THEN = true, ELSE = true, END = true, RETURNING = true, COLLATE = true,
+}
+
+--- Consume one collation-name token at the start of `s`; return the
+--- remainder, or nil when `s` does not start with one. Accepts the spellings
+--- the dialects use: bare (`utf8mb4_bin`), backticked (MySQL), double-quoted
+--- (PostgreSQL `"C"`) and schema-qualified (`pg_catalog."C"`).
+--- A bare name must contain a letter or `_` (a collation is never all
+--- digits) and must not be one of COLLATE_NAME_REJECT.
+local function take_collation_name(s)
+  local rest = s:match('^[%w_]+%."[^"]+"%s*(.*)$')
+  if rest then return rest end
+  rest = s:match("^[%w_]+%.`[^`]+`%s*(.*)$")
+  if rest then return rest end
+  rest = s:match("^[%w_]+%.[%w_]+%s*(.*)$")
+  if rest then return rest end
+  rest = s:match("^`[^`]+`%s*(.*)$")
+  if rest then return rest end
+  rest = s:match('^"[^"]+"%s*(.*)$')
+  if rest then return rest end
+  local name, after = s:match("^([%w_]+)%s*(.*)$")
+  if not name then return nil end
+  if not name:match("[%a_]") or COLLATE_NAME_REJECT[name:upper()] then return nil end
+  return after
+end
+
+--- True when `s` is exactly one collation name (no trailing tokens).
+local function is_collation_name(s)
+  if s == "" then return false end
+  if s:match("^`[^`]+`$") or s:match('^"[^"]+"$') then return true end
+  if s:match('^[%w_]+%."[^"]+"$') or s:match("^[%w_]+%.`[^`]+`$")
+    or s:match("^[%w_]+%.[%w_]+$") then
+    return true
+  end
+  return take_collation_name(s) == ""
+end
+
+--- True for `COLLATE <name> [COLLATE <name>]...` (one or more chained
+--- clauses), which is the shape the parser strands at the program / from /
+--- binary_expression / update / order_by / parenthesized level.
+local function is_collate_clause_chain(s)
+  s = s:gsub(";%s*$", "")
+  if s == "" then return false end
+  while true do
+    if s:upper():sub(1, 7) ~= "COLLATE" then return false end
+    local after = s:sub(8)
+    -- `COLLATE` alone (or `COLLATEx`) is a genuine mistake, not an operator
+    if not after:match("^%s") then return false end
+    local rest = take_collation_name(after:match("^%s*(.*)$"))
+    if rest == nil then return false end
+    rest = rest:match("^%s*(.-)%s*$")
+    if rest == "" then return true end
+    s = rest
+  end
+end
+
+--- True when this ERROR is the ISO SQL `expr COLLATE <collation_name>`
+--- operator, which tree-sitter-sql has no production for (the grammar knows
+--- COLLATE only as a column attribute, and misparses that too). Three
+--- recovery shapes show up, so each gets its own rule:
+---   ① the clause itself — `COLLATE utf8mb4_bin`, doubled
+---      (`COLLATE a COLLATE b`), stranded at the program/from/update level
+---      or nested in binary_expression / parenthesized_expression;
+---   ② only the name — the keyword was swallowed into the previous sibling
+---      (`SELECT name COLLATE` + `utf8mb4_bin`, `a COLLATE` + `utf8mb4_bin`);
+---   ③ the operand plus keyword — the name starts the next sibling
+---      (`SELECT a COLLATE` + `utf8mb4_bin AS x`, and the column-definition
+---      form `VARCHAR(10) COLLATE` + `utf8mb4_bin`).
+--- A bare `COLLATE` (no name), a numeric "name" (`COLLATE 123`) or a clause
+--- with trailing junk stays reported — those are real mistakes.
+--- Exported because syntax.lua's re-highlighting needs the same answer, and
+--- the shapes depend on siblings (text alone cannot tell them apart).
+--- @param node TSNode  an ERROR node
+--- @param buf number
+--- @return boolean
+local continues_previous_statement  -- defined below; ① needs it
+function M.is_collate_operator_fragment(node, buf)
+  local text = node_text(node, buf)
+  local body = text:match("^%s*(.-)%s*$") or text
+  if body == "" then return false end
+
+  -- ① the clause itself. At the root the clause must be the tail of the
+  -- statement before it — a standalone `COLLATE utf8mb4_bin;` is a real
+  -- error. Nested it is always part of an enclosing statement.
+  if is_collate_clause_chain(body) then
+    local parent = node:parent()
+    if parent and parent:type() ~= "program" then return true end
+    return continues_previous_statement(node, buf)
+  end
+
+  -- ② only the name, keyword at the end of the previous sibling. COLLATE is
+  -- an infix operator, so something must precede it: `a = COLLATE x` has no
+  -- left operand and stays reported. A quote/closing paren/identifier/digit
+  -- right before the keyword is what the recovery leaves behind.
+  if is_collation_name((body:gsub(";%s*$", ""))) then
+    local prev = node:prev_named_sibling()
+    while prev and prev:type() == "comment" do prev = prev:prev_named_sibling() end
+    if prev and node_text(prev, buf):match("[%w_`'\")%]]%s*[Cc][Oo][Ll][Ll][Aa][Tt][Ee]%s*$") then
+      return true
+    end
+  end
+
+  -- ③ operand + keyword, name opening the next sibling. Restricted to the
+  -- two node kinds this recovery produces so a real `... COLLATE ORDER BY`
+  -- mistake is not swallowed.
+  local parent = node:parent()
+  local parent_type = parent and parent:type()
+  if (parent_type == "select" or parent_type == "column_definition")
+    and body:upper():match("COLLATE%s*$") then
+    local nxt = node:next_named_sibling()
+    while nxt and nxt:type() == "comment" do nxt = nxt:next_named_sibling() end
+    if nxt and take_collation_name((node_text(nxt, buf):match("^%s*(.*)$"))) then
+      return true
+    end
+  end
+
+  return false
+end
+local is_collate_operator_fragment = M.is_collate_operator_fragment
+
+--- True when a top-level ERROR is only the tail of the statement before it
+--- (the parser closed the statement early and stranded the rest), not a
+--- statement of its own. `;` between the two proves they are separate.
+continues_previous_statement = function(node, buf)
+  local prev = node:prev_named_sibling()
+  while prev and prev:type() == "comment" do prev = prev:prev_named_sibling() end
+  if not prev or (prev:type() ~= "statement" and prev:type() ~= "transaction") then
+    return false
+  end
+  local sr, sc = node:start()
+  local er, ec = prev:end_()
+  local lines = vim.api.nvim_buf_get_lines(buf, er, sr + 1, false)
+  if #lines == 0 then return false end
+  if #lines == 1 then
+    lines[1] = lines[1]:sub(ec + 1, sc)
+  else
+    lines[1] = lines[1]:sub(ec + 1)
+    lines[#lines] = lines[#lines]:sub(1, sc)
+  end
+  return not table.concat(lines, "\n"):find(";", 1, true)
+end
+
 --- True when a trailing-`WITH` ERROR is the ClickHouse WITH TOTALS modifier:
 --- the grammar leaves `<expr> WITH` as an ERROR and TOTALS survives as a
 --- stray field sibling. A truncated `x WITH` (no TOTALS sibling) is a real
@@ -185,7 +336,12 @@ local function get_top_level_stmts(root, buf)
     elseif t == "ERROR" then
       -- A trailing LIMIT comma fragment (`, 10`) belongs to the statement
       -- before it; keeping it would register its line as another statement.
-      if #stmts == 0 or not is_limit_comma_fragment(child, buf) then
+      -- Same for a stranded `COLLATE <name>` tail (see
+      -- is_collate_operator_fragment): without this, running with the cursor
+      -- on that tail line executes the fragment on its own.
+      local tail = is_limit_comma_fragment(child, buf)
+        or (is_collate_operator_fragment(child, buf) and continues_previous_statement(child, buf))
+      if #stmts == 0 or not tail then
         stmts[#stmts + 1] = child
       end
     end
@@ -232,10 +388,13 @@ local function build_span_list(buf)
       spans[#spans + 1] = { child:start(), child:end_() }
     elseif t == "ERROR" then
       local prev = spans[#spans]
-      if prev and is_limit_comma_fragment(child, buf) then
+      local tail = is_limit_comma_fragment(child, buf)
+        or (is_collate_operator_fragment(child, buf) and continues_previous_statement(child, buf))
+      if prev and tail then
         -- `LIMIT 1, 10` strands `, 10` as a top-level ERROR sibling: the
         -- fragment is the tail of the statement it trails, so fold it in
-        -- instead of reporting a phantom statement of its own.
+        -- instead of reporting a phantom statement of its own. A stranded
+        -- `COLLATE <name>` tail is the same shape.
         if child:end_() > prev[2] then prev[2] = child:end_() end
       else
         spans[#spans + 1] = { child:start(), child:end_() }
@@ -460,6 +619,15 @@ function M.find_error_nodes(buf, dialect)
       goto continue
     end
 
+    -- Filter the ISO SQL `expr COLLATE <name>` operator, which
+    -- tree-sitter-sql has no production for; it leaves one of several
+    -- recovery shapes behind (see is_collate_operator_fragment). Not
+    -- dialect-gated — COLLATE is standard, and the shape checks reject a
+    -- genuine `COLLATE` with no name or trailing junk.
+    if is_collate_operator_fragment(node, buf) then
+      goto continue
+    end
+
     -- Filter the WITHIN GROUP tail of ordered-set aggregates
   -- (PERCENTILE_CONT/DISC). tree-sitter-sql can't express it and misparses
   -- the head as `percentile_cont(0.5) WITHIN`. PERCENTILE_CONT is listed in
@@ -664,6 +832,8 @@ M._test = {
   find_stmt_span = M.find_stmt_span,
   find_all_stmt_lines = M.find_all_stmt_lines,
   find_error_nodes = M.find_error_nodes,
+  -- shared with syntax.lua's re-highlighting mirror, so the two cannot drift
+  is_collate_operator_fragment = is_collate_operator_fragment,
 }
 
 return M
