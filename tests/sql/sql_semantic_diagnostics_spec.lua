@@ -18,10 +18,20 @@ package.loaded["poste-db.state"] = {
   log = function() end,
 }
 package.loaded["poste-db.constants"] = {
-  SYSTEM_SCHEMAS = {},
+  SYSTEM_SCHEMAS = { information_schema = true, pg_catalog = true },
   is_pg_catalog_name = function() return false end,
   is_sqlite_system_name = function() return false end,
-  dialect_from_url = function() return nil end,
+  is_mysql_dual_name = function(name)
+    return type(name) == "string" and name:lower() == "dual"
+  end,
+  -- Mirrors the real sniffing closely enough for these specs, and keeps
+  -- `resolve_conn_url`'s "is `conn` already a URL?" gate honest.
+  dialect_from_url = function(url)
+    if type(url) ~= "string" then return nil end
+    if url:match("^mysql://") then return "mysql" end
+    if url:match("^sqlite:") then return "sqlite" end
+    return nil
+  end,
 }
 
 local sem = require("poste-db.semantic_diagnostics")
@@ -499,5 +509,65 @@ describe("semantic_diagnostics column fetch scheduling", function()
     local spawns, diags = spawns_for("SELECT id FROM widget;\nSELECT id FROM gadget;")
     assert.equals(2, spawns, "each table fetched exactly once")
     assert.same({}, diags, "and both columns resolved")
+  end)
+end)
+
+-- `SELECT ... FROM DUAL` is MySQL's no-table SELECT, and DUAL is never in the
+-- introspection result — so it used to be reported as a missing table on every
+-- INSERT ... SELECT ... FROM DUAL. The exemption is unqualified-and-mysql
+-- only: a postgres table really named `dual`, or a qualified `otherdb.dual`,
+-- must keep being checked.
+describe("semantic_diagnostics built-in tables", function()
+  if not has_sql_parser then
+    it("is skipped when the parser is unavailable", function()
+      pending("Tree-sitter SQL parser unavailable in this Neovim environment")
+    end)
+    return
+  end
+
+  local mysql_url = "mysql://user@localhost:3306/blog"
+  local pg_url = "postgres://user@localhost:5432/spec"
+
+  before_each(function()
+    sem.invalidate(nil)
+    fake_ctx = { connection = mysql_url, database = "blog" }
+    sem._test.set_cache(mysql_url .. "/blog", {
+      tables = { "menu" },
+      columns = { menu = { "id", "identifier" } },
+    })
+    sem._test.set_cache(mysql_url .. "/otherdb", {
+      tables = { "menu" },
+      columns = {},
+    })
+  end)
+
+  after_each(function()
+    sem.invalidate(nil)
+    fake_ctx = {}
+  end)
+
+  it("does not report MySQL's DUAL as a missing table", function()
+    assert.same({}, msgs("SELECT 1 FROM DUAL;"))
+    assert.same({}, msgs("SELECT 1 FROM dual;"))
+    assert.same({}, msgs(
+      "INSERT INTO menu (id, identifier)\nSELECT 1, 'x'\nFROM DUAL\nWHERE 1 = 1;"))
+  end)
+
+  it("still checks a real table named dual on other dialects", function()
+    fake_ctx = { connection = pg_url, database = "blog" }
+    sem._test.set_cache(pg_url .. "/blog", { tables = { "menu" }, columns = {} })
+    assert.same({ "Table 'dual' not found in database 'blog'" },
+      msgs("SELECT 1 FROM dual;"))
+  end)
+
+  it("still checks a qualified reference, even on MySQL", function()
+    -- `otherdb.dual` names a table in another database; DUAL is only the
+    -- unqualified pseudo-table.
+    assert.same({ "Table 'dual' not found in database 'otherdb'" },
+      msgs("SELECT 1 FROM otherdb.dual;"))
+  end)
+
+  it("does not report a system schema's tables when that schema is not cached", function()
+    assert.same({}, msgs("SELECT 1 FROM information_schema.tables;"))
   end)
 end)

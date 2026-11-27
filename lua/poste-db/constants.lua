@@ -237,6 +237,16 @@ function M.is_sqlite_system_name(name)
   return type(name) == "string" and name:lower():match("^sqlite_%w+$") ~= nil
 end
 
+--- True when `name` is MySQL's built-in dummy table. `SELECT 1 FROM DUAL` and
+--- `INSERT ... SELECT ... FROM DUAL` are legal with no table at all; DUAL is
+--- never returned by introspection. Unqualified only: a *qualified*
+--- `mydb.dual` names a real table if one exists, so that stays checked.
+--- @param name string|nil
+--- @return boolean
+function M.is_mysql_dual_name(name)
+  return type(name) == "string" and name:lower() == "dual"
+end
+
 --- Static list of commonly referenced PostgreSQL pg_catalog relations (tables
 --- and views), used to complete unqualified references (`FROM pg_tab`).
 --- Version-specific and dynamic ones (pg_toast_*, pg_temp_*) are omitted.

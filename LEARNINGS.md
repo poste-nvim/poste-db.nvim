@@ -676,8 +676,25 @@ not mirror it. Since COLLATE is infix, a missing left operand
 the root is only a tail when nothing but whitespace/comments separates it
 from the previous statement (`continues_previous_statement`).
 
+## 34. A dialect-gated exemption is off whenever the connection is a URL
+
+`SELECT ... FROM DUAL` was reported as `Table 'DUAL' not found`. The fix is
+`is_catalog_ref`'s MySQL branch, gated on `dialect == "mysql"` — and that gate
+read `connections.get_connection_config(conn)`, which only answers for a
+connections.toml *name*. The user's `@connection` is a raw URL
+(`mysql://dba@host/db`), so the config was nil, the dialect was nil, and every
+dialect-gated rule (DUAL, `pg_catalog` relations) silently stayed off for
+exactly the contexts that need them. No test caught it because every spec used
+a name.
+
+**Rule**: before gating on `get_connection_config(conn).dialect`, ask whether
+`conn` can also be a URL (`ctx.connection` can) and fall back to
+`const.dialect_from_url(conn)` — the same two-step `completion/data.lua` and
+`session_conn.lua` already use. Give the spec one case per connection spelling
+(name and URL); a name-only matrix cannot see the gate turn itself off.
+
 ---
 
-*Latest: 2026-11-27 COLLATE operator fix (#33 parser recovery shapes). When
-adding an entry, keep the format: what happened
+*Latest: 2026-11-27 COLLATE operator + DUAL fixes (#33 parser recovery shapes,
+#34 URL connections lose dialect-gated exemptions). When adding an entry, keep the format: what happened
 (with file:line) → the rule (an executable check to run).*

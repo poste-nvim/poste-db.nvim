@@ -404,9 +404,9 @@ local function extract_references_from_node(stmt_node, buf)
 end
 
 --- True when a table reference points at a built-in system schema or (for
---- postgres) an unqualified pg_catalog relation. Such refs are exempt from
---- schema validation: their contents are version-specific and never returned
---- by ordinary introspection.
+--- postgres) an unqualified pg_catalog relation, or at MySQL's `DUAL`. Such
+--- refs are exempt from schema validation: their contents are version-specific
+--- and never returned by ordinary introspection.
 --- @param db_prefix string|nil  schema/database prefix in the reference
 --- @param name string  table name
 --- @param dialect string|nil  connection dialect (lowercase)
@@ -417,6 +417,12 @@ local function is_catalog_ref(db_prefix, name, dialect)
     return true
   end
   if not db_prefix and const.is_sqlite_system_name(name) then
+    return true
+  end
+  -- MySQL/MariaDB: `FROM DUAL` is the no-table SELECT, and `dual` is not in
+  -- the introspection result. Gated on the dialect so a real postgres table
+  -- named `dual` is still checked; a qualified `db.dual` is a real table too.
+  if not db_prefix and dialect == "mysql" and const.is_mysql_dual_name(name) then
     return true
   end
   return false
@@ -633,9 +639,14 @@ function M.update(buf)
     local function get_dialect(conn)
       if conn == nil or conn == "" then return nil end
       if dialect_for[conn] == nil then
+        -- `ctx.connection` is either a connections.toml name or a raw URL
+        -- (`@connection mysql://...`); only the former answers
+        -- get_connection_config. Sniffing the URL scheme keeps the
+        -- dialect-gated exemptions (pg_catalog, DUAL) working for URL
+        -- contexts instead of silently turning them off.
         local cfg = connections.get_connection_config(conn)
         dialect_for[conn] = (cfg and cfg.dialect and cfg.dialect ~= "")
-          and cfg.dialect:lower() or false
+          and cfg.dialect:lower() or const.dialect_from_url(conn) or false
       end
       return dialect_for[conn] or nil
     end
