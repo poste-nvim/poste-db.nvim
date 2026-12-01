@@ -85,7 +85,12 @@ function M.handle(deps, parsed)
 
     require("poste-db.context").handle_use_statement(parsed)
 
-    local results = parsed.results or {}
+    -- An explicit JSON null decodes to the truthy vim.NIL, which `or {}`
+    -- keeps; `#results`/`ipairs` then raise on a userdata and abort this
+    -- callback (no indicator, no panel). The render path already wears this
+    -- armor; the routing math below needs it too.
+    local results = parsed.results
+    if results == nil or results == vim.NIL then results = {} end
     -- When preceding SET @var statements were pulled in, the first #set_lines
     -- results are SET (affected-rows) responses — skip them since they're
     -- dependencies, not the user-selected statement.
