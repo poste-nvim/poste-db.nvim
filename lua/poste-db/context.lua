@@ -34,19 +34,17 @@ end
 -- Context resolution
 ---------------------------------------------------------------------------
 
---- Resolve the SQL execution context from the current buffer.
---- Scans file header for @connection/@database directives, then scans
---- the cursor's ### block for USE statements and block-level overrides.
---- The last USE statement before the cursor wins (JetBrains behavior).
+--- Resolve the buffer-position part of the SQL context: file-level
+--- @connection/@database directives (before the first ###), then the cursor's
+--- ### block (directives + USE, the last USE before the cursor winning —
+--- JetBrains behavior).
+---
 --- Directives (`-- @…`) and USE lines inside a `/* … */` region are ignored:
---- the region may have opened lines above, so both phases carry the
---- block-comment depth down line by line (`lex.block_comment_depth_after`).
---- A directive that declares no name (whitespace-only value) is ignored too, so
+--- the region may have opened lines above, so both phases carry the block
+--- comment depth down line by line (`lex.block_comment_depth_after`). A
+--- directive that declares no name (whitespace-only value) is ignored too, so
 --- it cannot clear the level above it — `constants.directive_value`.
---- @param buf number Buffer handle (default: current buffer)
---- @return table context { connection = string|nil, database = string|nil }
---- Resolve the buffer-position part of the context: file-level directives
---- (before the first ###) then the cursor's ### block (directives + USE).
+---
 --- Pure in the buffer content: the runtime fallbacks live in
 --- resolve_full_context, not here.
 ---
@@ -55,7 +53,7 @@ end
 --- is cached per buffer|changedtick|line. Cache hits return a fresh copy:
 --- callers may mutate the returned table. Bulk-evicted past a bound; a dead
 --- buffer's keys simply never hit again.
---- @param buf number Buffer handle (default: current buffer)
+--- @param buf number|nil Buffer handle (default: current buffer)
 --- @param limit_line number|nil Line to resolve at (default: cursor)
 --- @return table context { connection = string|nil, database = string|nil }
 local _resolve_cache = {}
