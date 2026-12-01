@@ -237,16 +237,29 @@ function M.compute_view_indices(tab)
       -- A row that is not a sequence of cells (a malformed or hand-built
       -- response — the render path already shows it as empty cells) sorts
       -- like an empty one instead of raising mid-sort and dropping the view.
-      local va = type(src[a]) == "table" and src[a][col] or nil
-      local vb = type(src[b]) == "table" and src[b][col] or nil
-      if va == nil or va == vim.NIL then return false end
-      if vb == nil or vb == vim.NIL then return true end
+      --
+      -- Explicit `if`, not `type(...) == "table" and src[a][col] or nil`:
+      -- that idiom folds a legitimate `false` cell into the nil/NULL branch,
+      -- so every boolean column sorted as all-NULL (LEARNINGS #4).
+      local va, vb = nil, nil
+      if type(src[a]) == "table" then va = src[a][col] end
+      if type(src[b]) == "table" then vb = src[b][col] end
+      local a_null = va == nil or va == vim.NIL
+      local b_null = vb == nil or vb == vim.NIL
+      if a_null or b_null then
+        -- Nulls sort last in both directions. The two-sided test also keeps
+        -- the comparator strict-weak: a null/null pair compares equal.
+        if a_null and b_null then return false end
+        return b_null
+      end
       local ta, tb = type(va), type(vb)
       if ta == "number" and tb == "number" then
+        if va == vb then return false end
         if ascending then return va < vb else return va > vb end
       end
       if ta == "boolean" and tb == "boolean" then
-        if ascending then return not va and vb else return va and not vb end
+        if va == vb then return false end
+        if ascending then return not va else return va end
       end
       -- Coerce numeric-looking strings (bigints arrive as strings) so a
       -- bigint column sorts numerically instead of lexicographically.
@@ -255,9 +268,11 @@ function M.compute_view_indices(tab)
       local nb = tb == "number" and vb
         or (tb == "string" and vb:match("^%-?%d+%.?%d*$") and tonumber(vb)) or nil
       if na and nb then
+        if na == nb then return false end
         if ascending then return na < nb else return na > nb end
       end
       local sa, sb = tostring(va), tostring(vb)
+      if sa == sb then return false end
       if ascending then return sa < sb else return sa > sb end
     end)
   end

@@ -591,7 +591,11 @@ function M.format_dataset(r)
   if rtype == "affected" then
     local lines = { "" }
     local has_err = false
-    local results = data.results or {}
+    -- An explicit JSON null decodes to the truthy vim.NIL; `or {}` keeps it
+    -- and `ipairs` then raises, dropping the whole response (same armor
+    -- plan_resultset_layout already applies).
+    local results = data.results
+    if results == nil or results == vim.NIL then results = {} end
     for i, res in ipairs(results) do
       -- The flag decides, the text only explains. `affected` responses are where
       -- a silently rejected INSERT/UPDATE used to print "Query OK" — the only
@@ -731,9 +735,17 @@ end
 --- user sees nothing at all for a query the server answered.
 local function row_cells(rows, idx, columns, row_number)
   local cells = { tostring(row_number) }
-  local row = type(rows[idx]) == "table" and rows[idx] or nil
+  -- Explicit `if`, not `type(rows[idx]) == "table" and rows[idx] or nil`:
+  -- a non-table row is rare, but the `and/or` form also tells the reader
+  -- this is the nil branch. The real trap is the cell below.
+  local row = nil
+  if type(rows[idx]) == "table" then row = rows[idx] end
   for i = 1, #columns do
-    cells[i + 1] = cell_to_string(row and row[i] or nil, columns[i])
+    -- `row and row[i] or nil` folded a legitimate `false` cell into
+    -- nil/NULL, so every boolean column rendered `<null>` (LEARNINGS #4).
+    local val = nil
+    if row then val = row[i] end
+    cells[i + 1] = cell_to_string(val, columns[i])
   end
   return cells
 end

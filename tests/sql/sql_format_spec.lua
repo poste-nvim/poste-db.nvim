@@ -450,6 +450,18 @@ describe("format_dataset on a response that is not shaped like one", function()
     assert.truthy(table.concat(lines, "\n"):find("│", 1, true))
   end)
 
+  it("renders a false cell as false, not as NULL", function()
+    -- `row and row[i] or nil` folded false into nil, so every boolean
+    -- column displayed `<null>`.
+    local lines = sql_format.format_dataset({ body = rs({ results = { {
+      columns = { { name = "flag", type = "BOOLEAN" } },
+      rows = { { false }, { true } }, row_count = 2,
+    } } }) })
+    local text = table.concat(lines, "\n")
+    assert.truthy(text:find("│ false", 1, true), "false cell rendered: " .. text)
+    assert.is_nil(text:find("<null>", 1, true))
+  end)
+
   it("names nothing as unknown in a USE panel whose fields are JSON null", function()
     -- `x or ""` does not catch vim.NIL; concatenating it raised
     local lines = sql_format.format_dataset({ body = vim.json.encode({
