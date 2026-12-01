@@ -11,6 +11,7 @@ local debug = require("poste-db.completion.debug")
 local const = require("poste-db.constants")
 local handlers = require("poste-db.completion.handlers")
 local compat = require("poste-db.compat")
+local core_util = require("poste-db.util")
 
 local M = {}
 
@@ -19,20 +20,6 @@ local M = {}
 -- Keyed by bufnr|changedtick|cursor_line|line_before|dialect (see cache_key)
 -- for automatic invalidation.
 local _ctx_cache = {}
-
----------------------------------------------------------------------------
--- Deep clean helper (vim.NIL → nil)
----------------------------------------------------------------------------
-
-local function deep_clean(t)
-  for k, v in pairs(t) do
-    if v == vim.NIL then
-      t[k] = nil
-    elseif type(v) == "table" then
-      deep_clean(v)
-    end
-  end
-end
 
 ---------------------------------------------------------------------------
 -- Block extraction
@@ -132,7 +119,7 @@ local function store_rust_context(result, ckey, callback)
   if not ok or not parsed or type(parsed) ~= "table" then callback(nil); return end
 
   debug.set_rust_raw(result.stdout)
-  deep_clean(parsed)
+  core_util.clean_nil(parsed)
 
   _ctx_cache[ckey] = parsed
   table.insert(_ctx_cache_keys, ckey)
