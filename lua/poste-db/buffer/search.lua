@@ -275,14 +275,13 @@ function M.show_search()
     min_height = 1,
     extra_height = 1,
   })
+  if not win then return end
   vim.api.nvim_set_option_value("buftype", "prompt", { buf = buf })
-  vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
+  -- `modifiable`/`bufhidden=wipe` are open()'s defaults for a fresh scratch
+  -- buffer; the wipe is the backstop for a Ctrl-W c close that never runs the
+  -- cleanup below.
   vim.api.nvim_set_option_value("swapfile", false, { buf = buf })
   vim.api.nvim_set_option_value("complete", "", { buf = buf })
-  -- Leak backstop: closing the window any other way (Ctrl-W c) never runs the
-  -- cleanup below; the prompt buffer then outlives its box. Wipe takes the
-  -- buffer with its window.
-  vim.api.nvim_set_option_value("bufhidden", "wipe", { buf = buf })
 
   vim.fn.prompt_setprompt(buf, "> ")
   vim.api.nvim_set_option_value("winhl", "Normal:NormalFloat,FloatBorder:FloatBorder", { win = win })

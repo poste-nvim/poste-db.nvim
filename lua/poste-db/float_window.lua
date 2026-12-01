@@ -65,7 +65,6 @@ function M.open_centered(lines, opts)
     row = dims.row,
     col = dims.col,
   })
-  open_opts.lines = lines
   return M.open(open_opts)
 end
 

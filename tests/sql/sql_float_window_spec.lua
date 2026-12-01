@@ -45,3 +45,15 @@ describe("float_window centered_dimensions", function()
     assert.equals(4, dims.row)
   end)
 end)
+
+describe("float_window.open_centered", function()
+  it("marks its scratch buffer wipe-on-hide so a bypassed close cannot leak it", function()
+    -- open_centered used to be its own hand-rolled opener that never set
+    -- bufhidden: closing the float by any path that skipped the caller's
+    -- cleanup (Ctrl-W c) left the scratch buffer unlisted and un-wiped.
+    local buf, win = float_window.open_centered({ "x" }, { enter = false, min_height = 1 })
+    assert.is_not_nil(win)
+    assert.equals("wipe", vim.api.nvim_get_option_value("bufhidden", { buf = buf }))
+    vim.api.nvim_win_close(win, true)
+  end)
+end)
