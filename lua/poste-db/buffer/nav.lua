@@ -264,10 +264,7 @@ end
 function M.sort_by_current_col()
   local tab = nav_state.get_resultset_data_tab()
   if not tab then return end
-  if nav_state.is_dirty(tab) then
-    vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
-    return
-  end
+  if nav_state.block_if_dirty(tab) then return end
   local data = tab.data
   if not data or not data.results or #data.results == 0 then return end
 

@@ -2,6 +2,7 @@
 local D = require("poste-db.dataset")
 local C = require("poste-db.constants")
 local sql_state = require("poste-db.state")
+local nav_state = require("poste-db.buffer.nav_state")
 
 local sql_highlights = require("poste-db.highlights")
 local sql_format = require("poste-db.format")
@@ -383,10 +384,7 @@ end
 function M.filter_by_current_cell()
   local tab = D.T()
   if not tab or not tab.data or not tab.meta then return end
-  if tab.edit_state and tab.edit_state.dirty then
-    vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
-    return
-  end
+  if nav_state.block_if_dirty(tab) then return end
   local res = tab.data.results and tab.data.results[1]
   if not res or not res.rows or #res.rows == 0 then return end
   -- Resultset tabs are always layout-aware now (render_dataset guarantees

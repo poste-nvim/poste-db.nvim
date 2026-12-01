@@ -1,5 +1,6 @@
 --- Dataset navigation state --- tab/window guards, dirty detection, resultset access.
 local D = require("poste-db.dataset")
+local C = require("poste-db.constants")
 
 local M = {}
 
@@ -26,6 +27,21 @@ end
 
 function M.is_dirty(tab)
   return tab and tab.edit_state and tab.edit_state.dirty or false
+end
+
+--- Whether `tab` (default: the active tab) holds uncommitted cell edits, and
+--- if so warn. Every action that would replace the rendered view — sort,
+--- filter, page change, tab/history switch, re-run, browser <CR> — refuses
+--- while edits are pending, because re-rendering from the unedited layout
+--- discards the queued INSERTs/UPDATEs/DELETEs without a word. That check was
+--- spelled out (`if x.edit_state and x.edit_state.dirty then notify; return`)
+--- at six call sites; this is the one copy.
+--- @param tab table|nil
+--- @return boolean blocked true when the caller should return now
+function M.block_if_dirty(tab)
+  if not M.is_dirty(tab) then return false end
+  vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
+  return true
 end
 
 function M.has_layout(tab)
