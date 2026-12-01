@@ -595,7 +595,7 @@ function M.format_dataset(r)
     -- and `ipairs` then raises, dropping the whole response (same armor
     -- plan_resultset_layout already applies).
     local results = data.results
-    if results == nil or results == vim.NIL then results = {} end
+    if util.is_null(results) then results = {} end
     for i, res in ipairs(results) do
       -- The flag decides, the text only explains. `affected` responses are where
       -- a silently rejected INSERT/UPDATE used to print "Query OK" — the only
@@ -672,13 +672,13 @@ function M.plan_resultset_layout(data)
   -- fields below wear. The production binary sends `[]` or omits the key, but
   -- the envelope has already been seen carrying explicit nulls.
   local results = data.results
-  if results == nil or results == vim.NIL then results = {} end
+  if util.is_null(results) then results = {} end
   if #results == 0 then return nil end
   local res = results[1]
   local columns = res.columns
-  if columns == nil or columns == vim.NIL then columns = {} end
+  if util.is_null(columns) then columns = {} end
   local rows = res.rows
-  if rows == nil or rows == vim.NIL then rows = {} end
+  if util.is_null(rows) then rows = {} end
 
   if #columns == 0 then return nil end
 
@@ -701,12 +701,14 @@ function M.plan_resultset_layout(data)
     end
   end
 
-  local conn = data.connection or ""
-  if conn == vim.NIL then conn = "" end
+  -- `or ""` coerced a falsy non-null (a hand-built `false`) to ""; keep that
+  -- while also catching the truthy vim.NIL the `or` missed.
+  local conn = data.connection
+  if util.is_null(conn) or conn == false then conn = "" end
   local db = data.database
   if db == vim.NIL then db = nil end
-  local dialect = data.dialect or ""
-  if dialect == vim.NIL then dialect = "" end
+  local dialect = data.dialect
+  if util.is_null(dialect) or dialect == false then dialect = "" end
 
   return {
     columns = columns,

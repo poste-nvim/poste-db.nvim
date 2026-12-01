@@ -6,6 +6,7 @@ local mapping = require("poste-db.import.mapping")
 local dialog = require("poste-db.dialog")
 local verdict = require("poste-db.verdict")
 local const = require("poste-db.constants")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -163,7 +164,7 @@ function M.execute_import(table_info, valid_rows, col_map, table_cols, callback)
         -- arrived as a failure. Taking the results unconditionally also means a
         -- per-statement error cannot be dropped because a flag was not set.
         local chunk_errors = {}
-        for ri, result in ipairs(body.results or {}) do
+        for ri, result in ipairs(util.list(body.results)) do
           -- The flag decides, the text explains. Reading only `error` left a
           -- rejected-but-silent statement out of `chunk_errors`, and the entry
           -- below then said "its results could not be read" about a body that

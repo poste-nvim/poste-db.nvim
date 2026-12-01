@@ -2,6 +2,7 @@
 --- Handles building and running SQL queries for PK/enum metadata.
 
 local const = require("poste-db.constants")
+local util = require("poste-db.util")
 local M = {}
 
 local state = nil
@@ -175,7 +176,7 @@ end
 local function parse_pk_results(body, dialect)
   local meta = {}
   local is_pk_col_idx = ((dialect == "mysql" or dialect == "mariadb") and 4) or 3
-  for _, res in ipairs(body.results or {}) do
+  for _, res in ipairs(util.list(body.results)) do
     if res.rows then
       for _, row in ipairs(res.rows) do
         local col_name = tostring(row[1] or "")
@@ -210,7 +211,7 @@ end
 --- @return table map column name -> string[]
 local function parse_mysql_enum_body(body)
   local meta = {}
-  for _, res in ipairs(body.results or {}) do
+  for _, res in ipairs(util.list(body.results)) do
     if res.rows then
       for _, row in ipairs(res.rows) do
         local col_name = tostring(row[1] or "")
@@ -233,7 +234,7 @@ end
 --- @return table map lowercased type name -> string[]
 local function parse_postgres_enum_body(body)
   local meta = {}
-  for _, res in ipairs(body.results or {}) do
+  for _, res in ipairs(util.list(body.results)) do
     if res.rows then
       for _, row in ipairs(res.rows) do
         local type_name = tostring(row[1] or "")

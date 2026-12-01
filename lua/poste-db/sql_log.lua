@@ -170,7 +170,7 @@ function M.result(base, resp, elapsed_ms)
   local status, first_err = "success", nil
   if resp and resp.has_error then
     status = "error"
-    for _, r in ipairs(resp.results or {}) do
+    for _, r in ipairs(util.list(resp.results)) do
       if r.error and r.error ~= "" then first_err = tostring(r.error) break end
     end
     -- Same sentence the panel and the AI action show for this shape: the
