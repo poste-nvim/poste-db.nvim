@@ -3,6 +3,8 @@
 --- Falls back to nil if Tree-sitter is unavailable, letting callers
 --- fall through to Rust or Lua heuristics.
 
+local const = require("poste-db.constants")
+
 local M = {}
 
 --- Check if the Tree-sitter SQL parser is available.
@@ -319,8 +321,10 @@ function M.find_all_stmt_lines(buf, start_line, end_line)
       local content_start = s
       while content_start <= e do
         local line = buf_lines[content_start] or ""
-        local trimmed = line:match("^%s*(.*)$")
-        if trimmed ~= "" and not trimmed:match("^%-%-") and not trimmed:match("^###") then
+        -- strip_leading_bom before `%s*`: a BOM is not whitespace, so a
+        -- `\ufeff###` first line read as content here (see LEARNINGS #33).
+        local trimmed = const.strip_leading_bom(line):match("^%s*(.*)$")
+        if trimmed ~= "" and not trimmed:match("^%-%-") and not const.is_section_marker(trimmed) then
           break
         end
         content_start = content_start + 1

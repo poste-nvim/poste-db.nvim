@@ -78,7 +78,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `highlights/` | Cell highlight extmarks (`render`) + highlight groups (`theme`) |
 | `statement_indicator.lua` | Statement-under-cursor indicator (background rectangle / gutter-number tint, `config.boundary_style`) |
 | `nav/` | Goto-definition routing for the statement under the cursor (`detect`/`handlers`/`route` → connections.toml or db_browser) |
-| `float_window.lua` | House floating-window primitive — all popups go through `open()`/`open_centered()` |
+| `float_window.lua` | House floating-window primitive — all popups go through `open()`; `open_centered()` is a thin adapter (centered dimensions → `open()`) |
 | `insert_hint.lua` | Debounced INSERT template hint |
 | `statusline.lua` | Dataset statusline — since the family dissolution the mini.statusline wiring is scope-guarded (renders only on `poste_db_context` buffers, falls through otherwise; `vim.g.poste_db_statusline_wired` idempotency) |
 | `log_viewer.lua` | SQL log browsing/filtering/re-run |
@@ -204,7 +204,8 @@ cross-repo contracts are:
 | [Audit 2026-11-03](./audit-2026-11-03.md) | Round 6: AI/session/log/statusline and execution-path findings, fixes and rejected claims |
 | [Audit 2026-11-04](./audit-2026-11-04.md) | Round 7: jobstart chunk contract, null-type render armor, DDL/`USE` routing, dead-code removal and perf points |
 | [Audit 2026-11-21](./audit-2026-11-21.md) | Round 8: AI/completion, introspect/nav/highlights, buffer/editor/diagnostics — shared components (`schema_cache`, `ddl`, `util.each_line`/`fuzzy_match`), guards, tests, measured perf |
+| [Audit 2026-12-02](./audit-2026-12-02.md) | Round 9: BOM-safe block scoping + DDL classification, null `results` armor in the response router, `open_centered` folded into `open()`, one dirty-edit guard; luacheck 4 → 0 |
 
 ---
 
-*SQL developer documentation — Last updated: 2026-11-21 (audit round 8: AI/chat cache invalidation via `schema_cache`/`ddl`, introspect null guards, editor/view narrow fixes, `each_line`/`fuzzy_match`/`display_width_capped`; audit-2026-11-03/04 and audit-2026-11-21 added)*
+*SQL developer documentation — Last updated: 2026-12-02 (audit round 9: BOM-safe `lex`/`ddl`, null-`results` response armor, `open_centered` → `open()`, shared dirty-edit guard, luacheck 0)*
