@@ -172,6 +172,11 @@ describe("lex.find_block_for_line", function()
   it("starts at 1 when no marker exists above", function()
     assert.equals(1, lex.find_block_for_line({ "SELECT 1;", "SELECT 2;" }, 2))
   end)
+
+  it("recognizes a BOM-carrying marker on line 1", function()
+    local lines = { "\xef\xbb\xbf### first", "SELECT 1;" }
+    assert.equals(2, lex.find_block_for_line(lines, 2))
+  end)
 end)
 
 describe("lex.blank_regions", function()

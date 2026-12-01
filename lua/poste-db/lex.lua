@@ -1,3 +1,5 @@
+local const = require("poste-db.constants")
+
 local M = {}
 
 --- Byte index of the first significant char at or after `from`, skipping
@@ -288,7 +290,10 @@ end
 function M.find_block_for_line(lines, cursor_line)
   local block_start = 1
   for i = cursor_line - 1, 1, -1 do
-    if lines[i] and lines[i]:match("^%s*###") then
+    -- Via the house matcher: a raw `^%s*###` misses a BOM glued to line 1,
+    -- so a file whose first line is `\ufeff###` treated the whole buffer as
+    -- one block and the cursor's section never started.
+    if const.is_section_marker(lines[i]) then
       block_start = i + 1
       break
     end
