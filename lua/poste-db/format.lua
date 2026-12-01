@@ -737,9 +737,8 @@ end
 --- user sees nothing at all for a query the server answered.
 local function row_cells(rows, idx, columns, row_number)
   local cells = { tostring(row_number) }
-  -- Explicit `if`, not `type(rows[idx]) == "table" and rows[idx] or nil`:
-  -- a non-table row is rare, but the `and/or` form also tells the reader
-  -- this is the nil branch. The real trap is the cell below.
+  -- Explicit `if`, not `type(rows[idx]) == "table" and rows[idx] or nil`
+  -- (LEARNINGS #4): the cell read below has the same trap.
   local row = nil
   if type(rows[idx]) == "table" then row = rows[idx] end
   for i = 1, #columns do
