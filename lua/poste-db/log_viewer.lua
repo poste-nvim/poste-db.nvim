@@ -6,6 +6,7 @@ local const = require("poste-db.constants")
 local syntax = require("poste-db.syntax")
 local float_window = require("poste-db.float_window")
 local util = require("poste-db.util")
+local width = require("poste-db.width")
 local ns = vim.api.nvim_create_namespace("poste_db_log")
 local buf = nil
 local win = nil
@@ -134,23 +135,11 @@ local function format_time(ts)
 end
 M._format_time = format_time
 
---- Truncate to a display-width budget on a character boundary, marking the
---- cut with an ellipsis. Byte-based `sub` split multibyte characters in half
---- and wrote invalid UTF-8 into the summary buffer. Defined BEFORE its first
---- caller (preview_sql): a local declared after the call site resolves to a
---- nil global there (see AGENTS.md).
+--- Truncate to a display-width budget, marking the cut with an ellipsis.
+--- Delegates to width.truncate_ellipsis (the shared wide/combining-aware
+--- cutter); this module used to carry its own copy of the same loop.
 local function fit_width(s, max_w)
-  local dw = vim.fn.strdisplaywidth(s)
-  if dw <= max_w then return s end
-  local width, fit = 0, 0
-  local nchars = vim.fn.strchars(s)
-  for i = 0, nchars - 1 do
-    local cw = vim.fn.strdisplaywidth(vim.fn.strcharpart(s, i, 1))
-    if width + cw > max_w - 1 then break end -- reserve one column for "…"
-    width = width + cw
-    fit = fit + 1
-  end
-  return vim.fn.strcharpart(s, 0, fit) .. "…"
+  return width.truncate_ellipsis(s, max_w)
 end
 
 local function preview_sql(sql, max_len)
