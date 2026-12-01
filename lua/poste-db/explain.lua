@@ -43,9 +43,9 @@ local function clean_stmt(content)
       or const.is_directive_comment(l)
       or l:match("^%s*###%s*$")
       or l:match("^%s*%-%-"))
-    -- Skip the synthetic block's own header (directives, marker, blanks);
-    -- keep everything from the first statement line on.
     if not is_leading_header then
+      -- Skip the synthetic block's own header (directives, marker, blanks);
+      -- keep everything from the first statement line on.
       leading = false
       out[#out + 1] = l
     end

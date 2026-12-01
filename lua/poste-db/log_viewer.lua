@@ -298,8 +298,8 @@ end
 
 --- Pad/truncate one cell to `width` display columns, or to the width computed
 --- for the current render when the caller has no opinion.
-local function pad_table(s, width)
-  local w = width or TBL_W
+local function pad_table(s, col_width)
+  local w = col_width or TBL_W
   local dw = vim.fn.strdisplaywidth(s)
   if dw > w then return fit_width(s, w) end
   return s .. string.rep(" ", w - dw)
@@ -312,9 +312,9 @@ end
 --- pad_table pads to display width, not bytes.
 --- Part order (see apply_highlights): 2 = outcome mark, 4 = time, 6 = db,
 --- 8 = duration, 10 = source tag, 12 = SQL preview.
-local function summary_parts(entry, width)
+local function summary_parts(entry, col_width)
   local time = format_time(entry.ts)
-  local db = pad_table(entry_database(entry) or entry_table(entry) or "?", width)
+  local db = pad_table(entry_database(entry) or entry_table(entry) or "?", col_width)
   local ms = string.format("%5s", tostring(entry.elapsed_ms or 0) .. "ms")
   local src_tag = string.format("%-7s", source_tag(entry))
   local display_sql = clean_sql(entry.sql)
@@ -914,15 +914,15 @@ end
 --- pinned a column width leaked it into every later row of the same process and
 --- the padding assertions had to match by `find` — which width a row got
 --- depended on which test ran first.
-function M._pad_table(s, width)
-  return pad_table(s, width)
+function M._pad_table(s, col_width)
+  return pad_table(s, col_width)
 end
 
 --- The summary row split into its highlight parts. apply_highlights addresses
 --- them by hand-numbered index, so the part count and order are a contract.
 --- `width` pads the db segment; nil uses the current render's width.
-function M._summary_parts(entry, width)
-  return summary_parts(entry, width)
+function M._summary_parts(entry, col_width)
+  return summary_parts(entry, col_width)
 end
 
 return M
