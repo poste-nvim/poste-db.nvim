@@ -45,49 +45,28 @@ function M.centered_dimensions(lines, opts)
   }
 end
 
---- Legacy centered helper (search prompt). Kept for its option surface
---- (`win_opts` override, `win_opts_apply` callback); new call sites should
---- use M.open().
+--- Centered scratch float sized to its content. A thin adapter over M.open():
+--- the geometry the caller could not express through `lines` (an empty prompt
+--- box) comes from `width_ratio`/`min_width`/`extra_height` and friends. This
+--- used to be a second, hand-rolled window opener that forgot `bufhidden`, so
+--- the search prompt leaked one unlisted buffer per open on a close path that
+--- bypassed its cleanup.
+--- @param lines string[]
+--- @param opts table|nil  M.open() options plus the geometry overrides
+--- @return number buf
+--- @return number|nil win  nil when the open failed (buffer already cleaned up)
 function M.open_centered(lines, opts)
   opts = opts or {}
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines or {})
-  if opts.filetype then
-    vim.bo[buf].filetype = opts.filetype
-  end
-  vim.api.nvim_set_option_value("modifiable", false, { buf = buf })
-
   local dims = M.centered_dimensions(lines, opts)
-  local win_opts = {
-    relative = "editor",
+  local open_opts = vim.tbl_extend("force", opts, {
+    lines = lines,
     width = dims.width,
     height = dims.height,
     row = dims.row,
     col = dims.col,
-    style = "minimal",
-    border = opts.border or "rounded",
-    title = opts.title,
-    title_pos = opts.title_pos or "left",
-  }
-  if opts.win_opts then
-    win_opts = vim.tbl_extend("force", win_opts, opts.win_opts)
-  end
-
-  local ok, win = pcall(vim.api.nvim_open_win, buf, true, win_opts)
-  if not ok then
-    win_opts.title = nil
-    win_opts.title_pos = nil
-    win = vim.api.nvim_open_win(buf, true, win_opts)
-  end
-
-  if opts.winhl then
-    vim.api.nvim_set_option_value("winhl", opts.winhl, { win = win })
-  end
-  if opts.win_opts_apply then
-    opts.win_opts_apply(buf, win)
-  end
-
-  return buf, win
+  })
+  open_opts.lines = lines
+  return M.open(open_opts)
 end
 
 --- Open a scratch floating window.
@@ -164,6 +143,9 @@ function M.open(opts)
 
   local ok, win = pcall(open_win, buf, opts.enter ~= false, win_opts)
   if not ok then
+    -- A fresh buffer that never got a window would otherwise sit unlisted and
+    -- un-wiped forever; a caller-supplied one still belongs to its owner.
+    if not opts.buf then pcall(vim.api.nvim_buf_delete, buf, { force = true }) end
     return buf, nil
   end
 
