@@ -39,12 +39,13 @@ local function clean_stmt(content)
   local out = {}
   local leading = true
   for _, l in ipairs(vim.split(content or "", "\n", { plain = true })) do
-    if leading and (l:match("^%s*$")
+    local is_leading_header = leading and (l:match("^%s*$")
       or const.is_directive_comment(l)
       or l:match("^%s*###%s*$")
-      or l:match("^%s*%-%-")) then
-      -- skip the synthetic block's own header: directives, marker, blanks
-    else
+      or l:match("^%s*%-%-"))
+    if not is_leading_header then
+      -- Skip the synthetic block's own header (directives, marker, blanks);
+      -- keep everything from the first statement line on.
       leading = false
       out[#out + 1] = l
     end

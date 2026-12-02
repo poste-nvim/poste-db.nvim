@@ -12,16 +12,6 @@ local HEADER_LINES = icons.HEADER_LINES
 
 local format_bytes = util.format_bytes
 
-local function deep_clean(t)
-  for k, v in pairs(t) do
-    if v == vim.NIL then
-      t[k] = nil
-    elseif type(v) == "table" then
-      deep_clean(v)
-    end
-  end
-end
-
 local M = {}
 
 local search_hl_ns = vim.api.nvim_create_namespace("poste_db_browser_search")
@@ -536,7 +526,7 @@ function M.show_table_info(buf_line, context)
         journal_once("error", "failed to parse response")
         return
       end
-      deep_clean(parsed)
+      core_util.clean_nil(parsed)
       local items = parsed.items
       if not items or #items == 0 then
         vim.schedule(function()

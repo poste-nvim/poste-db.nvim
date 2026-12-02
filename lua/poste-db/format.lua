@@ -591,7 +591,11 @@ function M.format_dataset(r)
   if rtype == "affected" then
     local lines = { "" }
     local has_err = false
-    local results = data.results or {}
+    -- An explicit JSON null decodes to the truthy vim.NIL; `or {}` keeps it
+    -- and `ipairs` then raises, dropping the whole response (same armor
+    -- plan_resultset_layout already applies).
+    local results = data.results
+    if util.is_null(results) then results = {} end
     for i, res in ipairs(results) do
       -- The flag decides, the text only explains. `affected` responses are where
       -- a silently rejected INSERT/UPDATE used to print "Query OK" — the only
@@ -668,13 +672,13 @@ function M.plan_resultset_layout(data)
   -- fields below wear. The production binary sends `[]` or omits the key, but
   -- the envelope has already been seen carrying explicit nulls.
   local results = data.results
-  if results == nil or results == vim.NIL then results = {} end
+  if util.is_null(results) then results = {} end
   if #results == 0 then return nil end
   local res = results[1]
   local columns = res.columns
-  if columns == nil or columns == vim.NIL then columns = {} end
+  if util.is_null(columns) then columns = {} end
   local rows = res.rows
-  if rows == nil or rows == vim.NIL then rows = {} end
+  if util.is_null(rows) then rows = {} end
 
   if #columns == 0 then return nil end
 
@@ -697,12 +701,14 @@ function M.plan_resultset_layout(data)
     end
   end
 
-  local conn = data.connection or ""
-  if conn == vim.NIL then conn = "" end
+  -- `or ""` coerced a falsy non-null (a hand-built `false`) to ""; keep that
+  -- while also catching the truthy vim.NIL the `or` missed.
+  local conn = data.connection
+  if util.is_null(conn) or conn == false then conn = "" end
   local db = data.database
   if db == vim.NIL then db = nil end
-  local dialect = data.dialect or ""
-  if dialect == vim.NIL then dialect = "" end
+  local dialect = data.dialect
+  if util.is_null(dialect) or dialect == false then dialect = "" end
 
   return {
     columns = columns,
@@ -731,9 +737,16 @@ end
 --- user sees nothing at all for a query the server answered.
 local function row_cells(rows, idx, columns, row_number)
   local cells = { tostring(row_number) }
-  local row = type(rows[idx]) == "table" and rows[idx] or nil
+  -- Explicit `if`, not `type(rows[idx]) == "table" and rows[idx] or nil`
+  -- (LEARNINGS #4): the cell read below has the same trap.
+  local row = nil
+  if type(rows[idx]) == "table" then row = rows[idx] end
   for i = 1, #columns do
-    cells[i + 1] = cell_to_string(row and row[i] or nil, columns[i])
+    -- `row and row[i] or nil` folded a legitimate `false` cell into
+    -- nil/NULL, so every boolean column rendered `<null>` (LEARNINGS #4).
+    local val = nil
+    if row then val = row[i] end
+    cells[i + 1] = cell_to_string(val, columns[i])
   end
   return cells
 end

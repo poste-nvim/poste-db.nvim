@@ -96,4 +96,10 @@ describe("verdict.carries_resultset", function()
     assert.is_false(carries(nil))
     assert.is_false(carries("x"))
   end)
+
+  it("treats an explicit null columns list as no columns", function()
+    -- `#(columns or {})` kept the truthy vim.NIL and raised on the userdata;
+    -- a null column list is "no columns", not a crash.
+    assert.is_false(carries({ affected_rows = 3, columns = vim.NIL }))
+  end)
 end)

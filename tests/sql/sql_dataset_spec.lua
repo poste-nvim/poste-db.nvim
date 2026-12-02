@@ -34,6 +34,33 @@ describe("dataset compute_view_indices", function()
     assert.same({ 2, 1, 3 }, tab.view_indices)
   end)
 
+  it("keeps false cells when sorting booleans ascending", function()
+    -- `type(row) == "table" and row[col] or nil` folded a false cell into
+    -- nil; every boolean column then read as all-NULL and both directions
+    -- put true first.
+    local tab = D.alloc_tab(1)
+    tab.rows_source = { { false }, { true }, { false }, { true } }
+    tab.sort = { col = 1, ascending = true }
+
+    D.compute_view_indices(tab)
+
+    local vals = {}
+    for i, idx in ipairs(tab.view_indices) do vals[i] = tab.rows_source[idx][1] end
+    assert.same({ false, false, true, true }, vals)
+  end)
+
+  it("reverses boolean order descending", function()
+    local tab = D.alloc_tab(1)
+    tab.rows_source = { { false }, { true }, { false }, { true } }
+    tab.sort = { col = 1, ascending = false }
+
+    D.compute_view_indices(tab)
+
+    local vals = {}
+    for i, idx in ipairs(tab.view_indices) do vals[i] = tab.rows_source[idx][1] end
+    assert.same({ true, true, false, false }, vals)
+  end)
+
   it("applies filtered_indices before sorting", function()
     local tab = D.alloc_tab(1)
     tab.rows_source = {

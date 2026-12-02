@@ -6,6 +6,7 @@ local const = require("poste-db.constants")
 local syntax = require("poste-db.syntax")
 local float_window = require("poste-db.float_window")
 local util = require("poste-db.util")
+local width = require("poste-db.width")
 local ns = vim.api.nvim_create_namespace("poste_db_log")
 local buf = nil
 local win = nil
@@ -134,23 +135,11 @@ local function format_time(ts)
 end
 M._format_time = format_time
 
---- Truncate to a display-width budget on a character boundary, marking the
---- cut with an ellipsis. Byte-based `sub` split multibyte characters in half
---- and wrote invalid UTF-8 into the summary buffer. Defined BEFORE its first
---- caller (preview_sql): a local declared after the call site resolves to a
---- nil global there (see AGENTS.md).
+--- Truncate to a display-width budget, marking the cut with an ellipsis.
+--- Delegates to width.truncate_ellipsis (the shared wide/combining-aware
+--- cutter); this module used to carry its own copy of the same loop.
 local function fit_width(s, max_w)
-  local dw = vim.fn.strdisplaywidth(s)
-  if dw <= max_w then return s end
-  local width, fit = 0, 0
-  local nchars = vim.fn.strchars(s)
-  for i = 0, nchars - 1 do
-    local cw = vim.fn.strdisplaywidth(vim.fn.strcharpart(s, i, 1))
-    if width + cw > max_w - 1 then break end -- reserve one column for "…"
-    width = width + cw
-    fit = fit + 1
-  end
-  return vim.fn.strcharpart(s, 0, fit) .. "…"
+  return width.truncate_ellipsis(s, max_w)
 end
 
 local function preview_sql(sql, max_len)
@@ -309,8 +298,8 @@ end
 
 --- Pad/truncate one cell to `width` display columns, or to the width computed
 --- for the current render when the caller has no opinion.
-local function pad_table(s, width)
-  local w = width or TBL_W
+local function pad_table(s, col_width)
+  local w = col_width or TBL_W
   local dw = vim.fn.strdisplaywidth(s)
   if dw > w then return fit_width(s, w) end
   return s .. string.rep(" ", w - dw)
@@ -323,9 +312,9 @@ end
 --- pad_table pads to display width, not bytes.
 --- Part order (see apply_highlights): 2 = outcome mark, 4 = time, 6 = db,
 --- 8 = duration, 10 = source tag, 12 = SQL preview.
-local function summary_parts(entry, width)
+local function summary_parts(entry, col_width)
   local time = format_time(entry.ts)
-  local db = pad_table(entry_database(entry) or entry_table(entry) or "?", width)
+  local db = pad_table(entry_database(entry) or entry_table(entry) or "?", col_width)
   local ms = string.format("%5s", tostring(entry.elapsed_ms or 0) .. "ms")
   local src_tag = string.format("%-7s", source_tag(entry))
   local display_sql = clean_sql(entry.sql)
@@ -925,15 +914,15 @@ end
 --- pinned a column width leaked it into every later row of the same process and
 --- the padding assertions had to match by `find` — which width a row got
 --- depended on which test ran first.
-function M._pad_table(s, width)
-  return pad_table(s, width)
+function M._pad_table(s, col_width)
+  return pad_table(s, col_width)
 end
 
 --- The summary row split into its highlight parts. apply_highlights addresses
 --- them by hand-numbered index, so the part count and order are a contract.
 --- `width` pads the db segment; nil uses the current render's width.
-function M._summary_parts(entry, width)
-  return summary_parts(entry, width)
+function M._summary_parts(entry, col_width)
+  return summary_parts(entry, col_width)
 end
 
 return M

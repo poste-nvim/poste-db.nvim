@@ -325,7 +325,7 @@ end
 --- even the string is missing the verdict still has to be reported, hence the
 --- fallback from `poste-db.verdict`.
 local function first_error(resp)
-  for _, r in ipairs(resp and resp.results or {}) do
+  for _, r in ipairs(util.list(resp and resp.results)) do
     local failed, text = verdict.classify(r)
     if failed then return text end
   end

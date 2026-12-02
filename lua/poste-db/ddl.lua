@@ -4,6 +4,8 @@
 --- state after a response, and the AI chat uses it to do the same for code
 --- blocks it executed. Keeping it in `sql_runner/response.lua` would have made
 --- every caller drag in the whole render pipeline (dataset, buffer, format…).
+local const = require("poste-db.constants")
+
 local M = {}
 
 --- True when the first real statement of `sql` is DDL (CREATE/ALTER/DROP/
@@ -20,8 +22,12 @@ local M = {}
 function M.is_ddl(sql)
   if not sql then return false end
   for _, ln in ipairs(vim.split(sql, "\n", { plain = true })) do
-    local t = ln:match("^%s*(.*)%s*$") or ""
-    if t ~= "" and not t:match("^%-%-") and not t:match("^###") then
+    -- BOM/`###` handling goes through the house helpers: a raw `^%-%-` /
+    -- `^###` test went blind on a BOM-carrying first line (`\ufeffCREATE …`
+    -- or `\ufeff###`), so a DDL saved that way never invalidated the
+    -- completion/diagnostics caches.
+    local t = (const.strip_leading_bom(ln):match("^%s*(.*)%s*$")) or ""
+    if t ~= "" and not t:match("^%-%-") and not const.is_section_marker(t) then
       local kw = t:lower()
       return kw:match("^create%s") ~= nil
         or kw:match("^alter%s") ~= nil

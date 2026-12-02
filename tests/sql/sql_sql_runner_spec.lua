@@ -116,6 +116,16 @@ describe("sql_runner is_ddl", function()
     assert.is_true(runner._test.is_ddl("-- note\n\n   DROP TABLE t;"))
     assert.is_false(runner._test.is_ddl("-- note\nSELECT 1;"))
   end)
+
+  it("sees past a UTF-8 BOM on the first line", function()
+    -- A BOM-writing editor glues U+FEFF to line 1, where it is not `%s`:
+    -- the raw `^%-%-` / `^###` tests went blind, so a DDL saved that way
+    -- never invalidated the completion/diagnostics caches.
+    assert.is_true(runner._test.is_ddl("\xef\xbb\xbfCREATE TABLE t (id INT);"))
+    assert.is_true(runner._test.is_ddl("\xef\xbb\xbf###\nDROP TABLE t;"))
+    assert.is_true(runner._test.is_ddl("\xef\xbb\xbf-- note\nALTER TABLE t ADD c INT;"))
+    assert.is_false(runner._test.is_ddl("\xef\xbb\xbfSELECT 1;"))
+  end)
 end)
 
 describe("sql_runner run_sql_request", function()

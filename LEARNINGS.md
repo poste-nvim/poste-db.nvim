@@ -693,8 +693,30 @@ a name.
 `session_conn.lua` already use. Give the spec one case per connection spelling
 (name and URL); a name-only matrix cannot see the gate turn itself off.
 
+## 35. A raw `###`/`--` matcher rebuilt instead of calling the house helper
+
+`constants.is_section_marker` / `is_directive_comment` strip a leading BOM
+before matching, because a BOM glued to line 1 is not `%s` and every anchored
+`^%s*` test goes blind on it. Round 8 fixed one re-implementation
+(`introspect/detect`), but `lex.find_block_for_line`, `ddl.is_ddl` and a few
+inline `^###` checks still hand-rolled the match. Consequences: a
+BOM-prefixed `###` section resolved as the whole buffer (wrong `USE` scope),
+and a BOM-prefixed `CREATE TABLE` was not classified DDL, so its schema caches
+were never invalidated.
+
+**Rule**: any "is this line a `###` marker / `-- @directive`?" test calls
+`const.is_section_marker` / `const.is_directive_comment` — never a fresh
+`match("^%s*###")`. Grep `'\^###'` / `'\^%s\*###'` before claiming a
+section-handling change is complete. (Matching `^%-%-` on an *already trimmed*
+line for "is this a comment line, skip it" is fine — the BOM lives at the
+start of an untrimmed line; the trap is the marker/prefix test on raw input.)
+
 ---
 
 *Latest: 2026-11-27 COLLATE operator + DUAL fixes (#33 parser recovery shapes,
 #34 URL connections lose dialect-gated exemptions). When adding an entry, keep the format: what happened
 (with file:line) → the rule (an executable check to run).*
+
+*Latest: 2026-12-02 round-9 audit session (#33 BOM-safe section matchers via
+`constants`, `lex`/`ddl` fixed). When adding an entry, keep the format: what
+happened (with file:line) → the rule (an executable check to run).*

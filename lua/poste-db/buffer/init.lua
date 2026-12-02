@@ -6,6 +6,7 @@ local sql_state = require("poste-db.state")
 local config = require("poste-db.config")
 local sql_highlights = require("poste-db.highlights")
 local render = require("poste-db.buffer.render")
+local nav_state = require("poste-db.buffer.nav_state")
 
 local M = {}
 
@@ -332,10 +333,7 @@ local function switch_tab(idx)
   if not D.tabs[idx] then return end
   -- Block tab switch if current tab has dirty edits
   local current = D.T()
-  if current and current.edit_state and current.edit_state.dirty then
-    vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
-    return
-  end
+  if nav_state.block_if_dirty(current) then return end
   save_active_tab_state()
   D.active_tab_idx = idx
   render_active_tab()
@@ -389,10 +387,7 @@ end
 
 function M.switch_history_entry(idx)
   local current = D.T()
-  if current and current.edit_state and current.edit_state.dirty then
-    vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
-    return
-  end
+  if nav_state.block_if_dirty(current) then return end
   save_active_tab_state()
   local entry = D.switch_entry(idx)
   if not entry then return end
@@ -438,10 +433,7 @@ function M.delete_history_entry(idx)
   -- reads the new active entry and would never notice.
   if idx == D.active_history then
     local current = D.T()
-    if current and current.edit_state and current.edit_state.dirty then
-      vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
-      return
-    end
+    if nav_state.block_if_dirty(current) then return end
   end
   local was_active = (idx == D.active_history)
   D.delete_entry(idx)
@@ -650,10 +642,7 @@ function M.render_dataset(lines, meta, opts)
     -- (db_browser/actions) and the AI result render did not, so an uncommitted
     -- cell edit vanished without a word. One guard here covers them all.
     local current = D.T()
-    if current and current.edit_state and current.edit_state.dirty then
-      vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
-      return
-    end
+    if nav_state.block_if_dirty(current) then return end
     -- Clear the active request's tabs (history entry stays; its fresh tabs
     -- table is reused, or a new entry is auto-created for legacy callers).
     D.reset_active_entry_tabs()

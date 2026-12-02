@@ -65,7 +65,9 @@ function M.carries_resultset(result)
   if type(result) ~= "table" then return false end
   return result.affected_rows == nil
     or (tonumber(result.row_count) or 0) > 0
-    or #(result.columns or {}) > 0
+    -- Explicit null decodes to the truthy vim.NIL; this module stays
+    -- dependency-free, so the list guard lives here rather than in util.
+    or (type(result.columns) == "table" and #result.columns > 0)
 end
 
 return M

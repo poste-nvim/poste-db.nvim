@@ -159,6 +159,17 @@ describe("sql_runner response.handle single result", function()
     assert.equals(verdict.UNEXPLAINED_FAILURE, state_stub.last_error.message)
   end)
 
+  it("survives an explicit JSON null results list", function()
+    -- `parsed.results or {}` kept the truthy vim.NIL userdata and `#results`
+    -- raised, aborting the whole callback: no indicator, no panel, no
+    -- last_error. The render path already normalized null; routing must too,
+    -- so the response renders (here: an empty affected panel) instead of
+    -- vanishing.
+    local deps = make_deps()
+    response.handle(deps, single({ results = vim.NIL }))
+    assert.equals(1, #rendered, "the response still produced a panel")
+  end)
+
   it("does not read a null error field as a failure", function()
     -- `vim.NIL` is truthy, and it was the only shape of "no message" the old code
     -- treated as an error — so a session result that merely carried null looked

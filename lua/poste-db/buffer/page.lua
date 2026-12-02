@@ -2,6 +2,7 @@
 local D = require("poste-db.dataset")
 local C = require("poste-db.constants")
 local sql_state = require("poste-db.state")
+local nav_state = require("poste-db.buffer.nav_state")
 
 local M = {}
 
@@ -87,21 +88,8 @@ function M.refresh_page()
   return meta
 end
 
-local function is_dirty()
-  local tab = D.T()
-  return tab and tab.edit_state and tab.edit_state.dirty
-end
-
-local function block_if_dirty()
-  if is_dirty() then
-    vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
-    return true
-  end
-  return false
-end
-
 function M.prev_page()
-  if block_if_dirty() then return end
+  if nav_state.block_if_dirty(D.T()) then return end
   local tab = D.T()
   if not tab or not tab.pagination_enabled or tab.num_pages <= 1 then return end
   if not tab.layout then return end
@@ -111,7 +99,7 @@ function M.prev_page()
 end
 
 function M.next_page()
-  if block_if_dirty() then return end
+  if nav_state.block_if_dirty(D.T()) then return end
   local tab = D.T()
   if not tab or not tab.pagination_enabled or tab.num_pages <= 1 then return end
   if not tab.layout then return end
@@ -121,7 +109,7 @@ function M.next_page()
 end
 
 function M.goto_first_page()
-  if block_if_dirty() then return end
+  if nav_state.block_if_dirty(D.T()) then return end
   local tab = D.T()
   if not tab or not tab.pagination_enabled or tab.num_pages <= 1 then return end
   if not tab.layout then return end
@@ -130,7 +118,7 @@ function M.goto_first_page()
 end
 
 function M.goto_last_page()
-  if block_if_dirty() then return end
+  if nav_state.block_if_dirty(D.T()) then return end
   local tab = D.T()
   if not tab or not tab.pagination_enabled or tab.num_pages <= 1 then return end
   if not tab.layout then return end
@@ -144,7 +132,7 @@ function M.toggle_pagination()
   -- Same dirty-edit block every other pagination entry point applies:
   -- re-rendering from the unedited layout can move the row being edited
   -- off-page (the edit highlights simply skip it, silently).
-  if block_if_dirty() then return end
+  if nav_state.block_if_dirty(tab) then return end
   tab.pagination_enabled = not tab.pagination_enabled
   M.refresh_page()
   local status = tab.pagination_enabled and ("Page " .. tab.page .. "/" .. tab.num_pages) or "All"

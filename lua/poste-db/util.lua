@@ -99,6 +99,29 @@ function M.named(v)
   return v
 end
 
+--- True for both Lua `nil` and a decoded JSON null (`vim.NIL`), which is a
+--- truthy userdata. Every reader of a `vim.json.decode` result otherwise has
+--- to remember `x == nil or x == vim.NIL`; forgetting the second half is a
+--- recurring source of "index a userdata" / "concatenate vim.NIL" errors in
+--- this repo. Kept deliberately tiny so it can be called per cell/row.
+--- @param v any
+--- @return boolean
+function M.is_null(v)
+  return v == nil or v == vim.NIL
+end
+
+--- A decoded JSON array, safe to `ipairs`. The binary omits absent lists or
+--- sends `[]`, but an explicit `"results": null` decodes to the truthy
+--- `vim.NIL`, where `x or {}` keeps the userdata and `ipairs(x)` raises —
+--- dropping the whole response the caller was about to render. Non-table
+--- values are treated as empty for the same reason.
+--- @param v any
+--- @return table
+function M.list(v)
+  if type(v) ~= "table" then return {} end
+  return v
+end
+
 --- 0-based index just past the identifier run that starts at or after the
 --- 0-based cursor column `col`. The "extend the cursor column over the
 --- word" scan shared by go-to-definition (nav/handlers) and introspect
