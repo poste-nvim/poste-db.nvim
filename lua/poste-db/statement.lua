@@ -245,6 +245,17 @@ function M.extract_stmt_at_cursor(buf_lines, cursor_line, buf)
   if ts_ok and ts_result then
     stmt_start = ts_result[1]
     stmt_end = ts_result[2]
+    -- A Tree-sitter span is bounded only by `;`, so an unterminated statement
+    -- in one `###` section runs straight through the next section's marker.
+    -- Clamp to the nearest marker inside the span: the Lua fallback below
+    -- already stops there, and the synthetic block exec-file receives must not
+    -- carry a second section's statement.
+    for i = stmt_start + 1, stmt_end do
+      if const.is_section_marker(buf_lines[i] or "") then
+        stmt_end = i - 1
+        break
+      end
+    end
   else
     -- Try Rust as fallback
     local legacy = compat.opt("legacy_completion")
@@ -527,7 +538,10 @@ function M.extract_visual_block(buf_lines, start_line, end_line, dialect)
     table.insert(parts, buf_lines[i] or "")
   end
 
-  local stmt_lines = M.find_stmt_lines(buf_lines, start_line, end_line, dialect)
+  -- A selection holding only comments/blank lines has no statement to map;
+  -- callers index the list (spinner placement, result placement), so an
+  -- empty list — not nil — is the executable-shape answer.
+  local stmt_lines = M.find_stmt_lines(buf_lines, start_line, end_line, dialect) or {}
   return table.concat(parts, "\n"), stmt_lines, #directives
 end
 

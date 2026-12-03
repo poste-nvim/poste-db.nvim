@@ -48,10 +48,16 @@ end
 --- Remove the `###` section markers that sql_runner's synthetic-block wrapping
 --- inserts (the Rust CLI cannot parse them as SQL). `-- @` directives are kept:
 --- exec-file strips those itself.
+---
+--- Matches through `const.is_section_marker`, not a local `^%s*###%s*$`: a
+--- marker carrying a section name (`### section A`), indentation, or a BOM
+--- glued to line 1 is still a marker, and the bare-only regex sent that header
+--- to the binary as SQL — the statement under the cursor then failed to parse
+--- with the marker's text in the error.
 local function strip_section_markers(sql)
   local filtered = {}
   for _, l in ipairs(vim.split(sql, "\n", { plain = true })) do
-    if not l:match("^%s*###%s*$") then filtered[#filtered + 1] = l end
+    if not const.is_section_marker(l) then filtered[#filtered + 1] = l end
   end
   return table.concat(filtered, "\n")
 end

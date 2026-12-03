@@ -265,6 +265,15 @@ describe("extract_visual_block", function()
     assert.same({ 4 }, stmts)
     assert.same(3, dc)
   end)
+
+  it("returns an empty list — not nil — for a selection of only comments", function()
+    -- The runner indexes stmt_lines for spinner/result placement; a nil list
+    -- raised "attempt to index a nil value" on a comment-only visual run.
+    for _, lines in ipairs({ { "-- just a comment" }, { "" }, { "-- a", "-- b" } }) do
+      local _, stmts = t.extract_visual_block(lines, 1, #lines)
+      assert.same({}, stmts)
+    end
+  end)
 end)
 
 describe("extract_stmt_at_cursor — edge cases", function()
@@ -465,6 +474,16 @@ describe("try_ts_stmt_span", function()
     local buf = make_buf({ "SELECT COUNT(DISTINCT id) FROM users;" })
     local span = t.try_ts_stmt_span(buf, 1)
     assert.equals(1, span[1])
+  end)
+
+  it("clamps a span that runs into the next ### section", function()
+    -- An unterminated statement in section A must not carry section B's SQL:
+    -- the synthetic block would otherwise execute both sections.
+    local buf = make_buf({ "### A", "SELECT 1", "### B", "SELECT 2;" })
+    local content = t.extract_stmt_at_cursor(
+      { "### A", "SELECT 1", "### B", "SELECT 2;" }, 2, buf)
+    assert.truthy(content:find("SELECT 1", 1, true))
+    assert.is_nil(content:find("SELECT 2", 1, true))
   end)
 end)
 

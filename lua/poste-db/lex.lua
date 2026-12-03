@@ -92,7 +92,11 @@ end
 --- `block_comment_depth_after` when scanning a buffer line by line.
 function M.find_use_database(line)
   if not line then return nil end
-  local trimmed = line:match("^%s*(.-)%s*$") or ""
+  -- Strip a leading BOM first: `\ufeffUSE prod;` is how every editor that
+  -- writes a BOM saves the file's first line, and `%s*` does not consume it, so
+  -- the keyword scan started on the BOM and the context resolved with no
+  -- database. Every other section/directive reader already goes through this.
+  local trimmed = const.strip_leading_bom(line):match("^%s*(.-)%s*$") or ""
   if trimmed == "" then return nil end
   local start = skip_ws_and_block_comments(trimmed, 1)
   local kw_start, kw_end = trimmed:find("^[Uu][Ss][Ee]", start)

@@ -12,6 +12,10 @@ describe("lex.find_use_database", function()
     assert.equals("mydb", lex.find_use_database("\tUSE\tmydb\t"))
   end)
 
+  it("sees through a BOM glued to the first line", function()
+    assert.equals("prod", lex.find_use_database("\xef\xbb\xbfUSE prod;"))
+  end)
+
   it("returns nil for nil, empty, whitespace-only and bare USE", function()
     assert.is_nil(lex.find_use_database(nil))
     assert.is_nil(lex.find_use_database(""))

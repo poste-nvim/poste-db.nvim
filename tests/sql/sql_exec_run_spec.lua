@@ -313,6 +313,15 @@ describe("exec_run", function()
       local out = exec_run.strip_section_markers("select * from t where note = 'a#b';\n")
       assert.equals("select * from t where note = 'a#b';\n", out)
     end)
+
+    it("strips named, indented, and BOM-carrying markers too", function()
+      assert.equals("SELECT 1;",
+        exec_run.strip_section_markers("### section A\nSELECT 1;"))
+      assert.equals("SELECT 1;",
+        exec_run.strip_section_markers("  ### A\nSELECT 1;"))
+      assert.equals("SELECT 1;",
+        exec_run.strip_section_markers("\xef\xbb\xbf### A\nSELECT 1;"))
+    end)
   end)
 
   describe("write_temp_file", function()
