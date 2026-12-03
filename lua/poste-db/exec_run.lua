@@ -15,7 +15,6 @@ local log = require("poste-db.log")
 local sql_log = require("poste-db.sql_log")
 local util = require("poste-db.util")
 local verdict = require("poste-db.verdict")
-local lex = require("poste-db.lex")
 local const = require("poste-db.constants")
 
 --- Ceiling for the synchronous `run_sql` path (`vim.system`'s own timeout;
@@ -185,38 +184,10 @@ end
 -- null-ness and column/row presence decide first). Never promote this list to
 -- an authority; reconcile with QueryKinds only if it ever stops being a
 -- last-resort tie-breaker.
-local QUERY_PREFIXES = {
-  "SELECT", "WITH", "EXPLAIN", "SHOW", "VALUES", "PRAGMA", "DESCRIBE",
-  "TABLE", "DESC", "RETURNING", "CALL", "EXEC",
-}
-
---- Strip string literals and comments so keyword detection only sees SQL
---- structure (a `'RETURNING …'` inside a literal must not flip the type).
---- lex.blank_regions is one state machine: the gsub chain this replaced
---- stopped a literal blank at an escaped `''`'s second quote (`'it''s
---- RETURNING x'` leaked its tail and flipped an UPDATE into a query) and
---- knew nothing of dollar-quoted bodies (`$$ … $$ RETURNING`-shaped SQL
---- inside a function body counted the same way).
-local function strip_literals_and_comments(sql)
-  return lex.blank_regions(sql)
-end
-
-local function is_query_sql(sql)
-  if not sql or sql == "" then return false end
-  -- DML with RETURNING returns rows (pg/sqlite): classify as a query. The
-  -- word-boundary check keeps a column like `my_returning_col` from matching;
-  -- lowercasing covers the common lowercase style — the old substring find
-  -- misclassified lowercase `update … returning` as affected while flipping
-  -- anything with an uppercase RETURNING literal into a query.
-  local flat = strip_literals_and_comments(sql):lower()
-  if flat:find("%f[%w_]returning%f[^%w_]") then return true end
-  local head = sql:match("^%s*([A-Za-z]+)")
-  head = head and head:upper() or ""
-  for _, p in ipairs(QUERY_PREFIXES) do
-    if head == p then return true end
-  end
-  return false
-end
+-- The SQL-shape tiebreak lives in verdict.is_query_sql: the session transport
+-- needs the same rule (its builder used to classify every clean empty result
+-- as a resultset, rendering SET/DDL as an empty grid).
+local is_query_sql = verdict.is_query_sql
 
 ----------------------------------------------------------------------------
 -- Response reconstruction

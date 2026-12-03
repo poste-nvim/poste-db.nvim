@@ -391,7 +391,13 @@ function M.run(opts)
   if not binary then
     vim.notify("Poste binary not found", vim.log.levels.ERROR, { title = constants.PLUGIN_TITLE })
     S.is_running = false
-    render_progress()
+    -- The progress dialog was opened a moment ago; closing it (not redrawing
+    -- it) is what makes the failed start visible as a finished run. A dead
+    -- dialog left the "already in progress" guard looking stuck.
+    if S.dialog then
+      S.dialog:close()
+      S.dialog = nil
+    end
     require("poste-db.sql_log").record({
       source = "run_file",
       sql = "[file] " .. filepath,

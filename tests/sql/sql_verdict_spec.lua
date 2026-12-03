@@ -78,9 +78,12 @@ end)
 describe("verdict.carries_resultset", function()
   local carries = verdict.carries_resultset
 
-  it("says a result with no affected count is a resultset", function()
-    assert.is_true(carries({}))
-    assert.is_true(carries({ row_count = 0, columns = {} }))
+  it("judges a 0x0 result by its shape, not by a missing count", function()
+    -- A bare `SET`/DDL has neither rows, columns nor an affected count and is
+    -- Query OK; the SQL-shape tiebreak (is_query_sql) rescues an empty SELECT.
+    assert.is_false(carries({}))
+    assert.is_false(carries({ row_count = 0, columns = {} }))
+    assert.is_true(carries({ row_count = 0, columns = { { name = "x" } } }))
   end)
 
   it("columns or rows decide before the affected count", function()

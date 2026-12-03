@@ -10,6 +10,7 @@ local dml_guard = require("poste-db.dml_guard")
 local util = require("poste-db.util")
 local ddl = require("poste-db.ddl")
 local schema_cache = require("poste-db.schema_cache")
+local verdict = require("poste-db.verdict")
 
 --- Read-only statement keywords (Lua patterns have no alternation, hence the
 --- lookup table).
@@ -24,12 +25,6 @@ local READONLY_KINDS = {
 --- these words inside a string literal or comment) only costs an extra
 --- confirmation — the safe direction.
 local WRITE_WORDS = { "insert", "update", "delete", "merge", "replace" }
-
---- What to tell the chat when the response says a statement failed and carries
---- no text saying so. `exec_run` counts a result as failed from its `status`
---- field, which the binary can set without an `error`, so "no message" is a
---- real shape of the failure — and the alternative was reporting `✓ executed`.
-local UNEXPLAINED_FAILURE = "the server reported a failed statement without a message"
 
 --- @param stmt string one statement, with literals/comments already blanked
 --- @return boolean
@@ -235,7 +230,7 @@ function M.execute_sql(sql, refs, cb)
         -- text must not downgrade the outcome back to a success line — this
         -- call answers a chat turn, and "✓ executed" is the worst thing it can
         -- say about a statement the server rejected.
-        if not in_band then in_band = UNEXPLAINED_FAILURE end
+        if not in_band then in_band = verdict.UNEXPLAINED_FAILURE end
       end
       vim.schedule(function()
         if in_band then

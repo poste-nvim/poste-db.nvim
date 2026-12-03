@@ -100,16 +100,16 @@ end
 -- like `build_response` so the consumers (sql_runner's SET-prelude filter,
 -- dataset rendering, journaling) see the same body either way. `sql` on each
 -- result comes from the event. Query classification is the shared
--- verdict.carries_resultset rule (no affected count, or any columns/rows);
--- exec_run layers a SQL-shape tiebreak on top that this transport does not
--- need — session events always carry columns for a read.
+-- verdict.carries_resultset rule plus the same SQL-shape tiebreak exec_run
+-- applies: a SET/driver result with no count and no columns is not a grid.
 local function build_sequence_response(session, results)
   local failed = 0
   local total_rows, total_affected, total_ms = 0, 0, 0
   local is_query = false
   for _, r in ipairs(results) do
     if r.failed then failed = failed + 1 end
-    if not r.error and not r.failed and verdict.carries_resultset(r) then
+    if not r.error and not r.failed
+      and (verdict.carries_resultset(r) or verdict.is_query_sql(r.sql or "")) then
       is_query = true
     end
     total_rows = total_rows + (r.row_count or 0)
@@ -228,7 +228,9 @@ local function build_response(event, session)
   -- rejected statement is never a resultset, even when it carries neither an
   -- affected count nor columns: typed as a query it reached the dataset panel
   -- as "(no results)" instead of the `ERROR: …` line.
-  local is_query = not has_err and verdict.carries_resultset(results[1])
+  local is_query = not has_err
+    and (verdict.carries_resultset(results[1])
+      or ((event.sql or "") ~= "" and verdict.is_query_sql(event.sql)))
   if has_err then
     -- The session names its failures, so the fallback is a real string rather
     -- than an empty one: `event.error` can still be JSON null (`vim.NIL`, truthy
@@ -289,18 +291,29 @@ local function process_event(session, event)
   end
 end
 
+--- Fail every parked request with the same transport error. Used when the
+--- wire desyncs (unroutable line) and when the process exits.
+local function fail_all_pending(session, message)
+  for seq, cb in pairs(session.pending) do
+    session.pending[seq] = nil
+    if cb.on_error then cb.on_error(message) end
+  end
+end
+
 local function process_line(session, line)
   local ok, event = pcall(vim.json.decode, line)
   if ok and type(event) == "table" and event.type == "result" then
     process_event(session, event)
-  elseif not ok then
-    -- A dropped line is one lost response event: its request's callbacks never
-    -- fire (the sequence collector never reaches total) and nothing else will
-    -- ever clear the spinner. There is no per-request watchdog here, so the
-    -- log line is the only trace a desynced/truncated event leaves.
-    state.log("WARN", "SQL session undecodable line: "
-      .. tostring(line):sub(1, 160))
+    return
   end
+  -- A line we cannot route is one lost response event: its request's callbacks
+  -- never fire (the sequence collector never reaches total) and nothing else
+  -- will ever clear the spinner. There is no per-request watchdog here, so the
+  -- log line is the only trace a desynced/truncated event leaves. Failing
+  -- every parked request here would be worse — a stray non-result frame (the
+  -- wire carries other event types) would kill unrelated in-flight requests.
+  state.log("WARN", ok and "SQL session sent a non-result event"
+    or ("SQL session undecodable line: " .. tostring(line):sub(1, 160)))
 end
 
 local function on_session_stdout(session, chunks)
@@ -364,10 +377,7 @@ end
 local function on_session_exit(session, code)
   session.alive = false
   -- Fail all pending requests
-  for seq, cb in pairs(session.pending) do
-    session.pending[seq] = nil
-    if cb.on_error then cb.on_error("SQL session exited (code " .. code .. ")") end
-  end
+  fail_all_pending(session, "SQL session exited (code " .. code .. ")")
   -- Remove from pool if still referenced
   if pool[session.key] == session then
     pool[session.key] = nil

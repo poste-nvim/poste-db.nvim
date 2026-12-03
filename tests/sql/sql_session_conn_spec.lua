@@ -251,6 +251,15 @@ describe("session_conn build_response", function()
     assert.equals("resultset", vim.json.decode(resp.body).type)
     assert.equals(2, vim.json.decode(resp.body).total_rows)
   end)
+
+  it("a SET with no count and no columns is affected, not an empty grid", function()
+    -- carries_resultset says "no affected count" → resultset, so the session
+    -- builder rendered `SET @a=1` as `(no results)`. The SQL-shape tiebreak
+    -- exec_run already applies now runs here too.
+    local resp = build({ seq = 1, status = "ok", affected_rows = vim.NIL,
+      row_count = 0, columns = {}, rows = {}, sql = "SET @a = 1", execution_time_ms = 1 }, session)
+    assert.equals("affected", vim.json.decode(resp.body).type)
+  end)
 end)
 
 describe("session_conn on_sql_error gets the normalized error text", function()
@@ -627,6 +636,16 @@ describe("session_conn on_session_stdout line assembly", function()
     feed(s, { "", vim.json.encode({ type = "result", seq = 3, status = "ok", affected_rows = 0 }), "" })
     assert.is_not_nil(got)
     assert.equals("", s.buffer)
+  end)
+
+  it("an unroutable line is logged without disturbing parked requests", function()
+    -- Other event types ride the same wire; a stray frame must not fail
+    -- unrelated in-flight requests.
+    local s = mk_session()
+    local cb = { on_response = function() end }
+    s.pending[9] = cb
+    feed(s, { vim.json.encode({ type = "hello" }) .. "\n" })
+    assert.equals(cb, s.pending[9])
   end)
 end)
 

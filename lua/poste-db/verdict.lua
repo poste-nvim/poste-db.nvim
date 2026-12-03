@@ -51,23 +51,54 @@ end
 --- own tiebreaks on top (exec_run also treats query-shaped SQL as a
 --- resultset for results that carry none of the three).
 ---
---- The `affected_rows == nil` disjunct serves legacy/hand-built results, not
---- the live envelope: the binary writes `"affected_rows": null` for every
---- read, which decodes to the truthy vim.NIL and never equals nil here.
---- Treating null as "no count" instead would fire this disjunct for a bare
---- `SET` (also null-affected, no columns) and render it as an empty grid
---- instead of Query OK — the columns/rows disjuncts stay the deciding pair.
---- The residual gap (a 0-row SELECT whose describe-recovery produced
---- `columns: []`) is the exec_run SQL-shape tiebreak's to catch.
+--- The deciding pair is columns/rows, deliberately not the affected count:
+--- the binary writes `"affected_rows": null` for every read, so a count-less
+--- 0x0 result must be judged by its shape — a bare `SET`/DDL is Query OK, not
+--- an empty grid. The residual gap (a 0-row SELECT whose describe-recovery
+--- produced `columns: []`) is the shared SQL-shape tiebreak's to catch
+--- (verdict.is_query_sql, applied by exec_run and both session builders).
 --- @param result table|nil one entry of a response's `results`
 --- @return boolean
 function M.carries_resultset(result)
   if type(result) ~= "table" then return false end
-  return result.affected_rows == nil
-    or (tonumber(result.row_count) or 0) > 0
-    -- Explicit null decodes to the truthy vim.NIL; this module stays
-    -- dependency-free, so the list guard lives here rather than in util.
-    or (type(result.columns) == "table" and #result.columns > 0)
+  -- Columns or rows decide first: a driver that reports an affected count for
+  -- a read must not demote it to "Query OK".
+  if (tonumber(result.row_count) or 0) > 0 then return true end
+  if type(result.columns) == "table" and #result.columns > 0 then return true end
+  if type(result.rows) == "table" and #result.rows > 0 then return true end
+  -- Nothing to show: no rows, no columns, and no affected count either. (The
+  -- binary writes null — normalized to nil by util.affected_rows — for every
+  -- read's affected_rows, so a count-less 0x0 result must be judged by its
+  -- shape, not by the field's absence: a bare `SET`/DDL is Query OK, not an
+  -- empty grid. A 0-row SELECT's columns are what keep it a resultset, and a
+  -- 0x0 SELECT is caught by the SQL-shape tiebreak.)
+  return false
+end
+
+--- Does the statement text read like a query? The tiebreak for a result that
+--- carries none of carries_resultset's three signals (a 0-row SELECT whose
+--- describe-recovery produced `columns: []`, or a driver reporting a null
+--- affected count). Shared by every transport's response builder so a SELECT
+--- cannot render as Query OK on one path and a grid on another.
+--- @param sql string|nil
+--- @return boolean
+local QUERY_PREFIXES = {
+  "SELECT", "WITH", "EXPLAIN", "SHOW", "VALUES", "PRAGMA", "DESCRIBE",
+  "TABLE", "DESC", "RETURNING", "CALL", "EXEC",
+}
+
+function M.is_query_sql(sql)
+  if not sql or sql == "" then return false end
+  -- DML with RETURNING returns rows (pg/sqlite): classify as a query. The
+  -- word-boundary check keeps a column like `my_returning_col` from matching.
+  local flat = require("poste-db.lex").blank_regions(sql):lower()
+  if flat:find("%f[%w_]returning%f[^%w_]") then return true end
+  local head = sql:match("^%s*([A-Za-z]+)")
+  head = head and head:upper() or ""
+  for _, p in ipairs(QUERY_PREFIXES) do
+    if head == p then return true end
+  end
+  return false
 end
 
 return M
