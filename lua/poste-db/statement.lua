@@ -394,14 +394,23 @@ function M.extract_stmt_at_cursor(buf_lines, cursor_line, buf)
         break
       end
     end
+    -- The SET probe reads the blanked buffer: `/* SET @x = 1; */` on one line
+    -- is not a statement, and hoisting it ran a commented-out assignment as
+    -- part of the prelude.
+    local blanked_all = vim.split(
+      lex.blank_regions(table.concat(buf_lines, "\n")), "\n", { plain = true })
     for i = stmt_start - 1, block_start, -1 do
       local line = buf_lines[i] or ""
       local trimmed = line:match("^%s*(.*)$") or ""
       if trimmed ~= "" then
-        if trimmed:upper():match("^SET%s+@") then
-          table.insert(set_lines, 1, line)
-        elseif not trimmed:match("^%-%-") then
-          break
+        -- Nothing but comment/whitespace on this line: keep walking.
+        local code = (blanked_all[i] or ""):match("^%s*(.-)%s*$") or ""
+        if code ~= "" then
+          if trimmed:upper():match("^SET%s+@") then
+            table.insert(set_lines, 1, line)
+          elseif not trimmed:match("^%-%-") then
+            break
+          end
         end
       end
     end

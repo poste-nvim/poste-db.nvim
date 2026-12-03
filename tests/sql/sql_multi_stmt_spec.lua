@@ -335,6 +335,16 @@ describe("extract_stmt_at_cursor — edge cases", function()
     assert.equals(3, stmt_start)
   end)
 
+  it("does not hoist a SET that sits inside a block comment", function()
+    -- `/* SET @x = 1; */` on one line is not a statement; hoisting it ran a
+    -- commented-out assignment as part of the executed prelude.
+    local lines = { "/*", "SET @a = 99; */", "SELECT @a;" }
+    local buf = make_buf(lines)
+    local content = t.extract_stmt_at_cursor(lines, 3, buf)
+    assert.truthy(content:find("SELECT @a;", 1, true))
+    assert.is_nil(content:find("99", 1, true))
+  end)
+
   it("cursor after empty lines at end of block", function()
     local lines = {
       "###",
