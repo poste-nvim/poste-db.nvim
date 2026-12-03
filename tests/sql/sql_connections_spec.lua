@@ -290,6 +290,14 @@ describe("connections resolve_connection_url", function()
     assert.equals("postgres://[::1]:5432/blog", connections.resolve_connection_url("primary"))
   end)
 
+  it("brackets an IPv4-mapped IPv6 literal too", function()
+    package.loaded["poste-db.toml"].parse_file = function()
+      return { primary = { dialect = "postgres", host = "::ffff:192.168.1.1", port = 5432, database = "blog" } }
+    end
+    assert.equals("postgres://[::ffff:192.168.1.1]:5432/blog",
+      connections.resolve_connection_url("primary"))
+  end)
+
   it("brackets nothing that is not an IPv6 literal", function()
     -- already bracketed (the form that worked before), plain names, IPv4, and
     -- a hex-only hostname that has no colon. (`localhost:5432` used to be in

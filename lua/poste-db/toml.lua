@@ -335,6 +335,11 @@ function M.parse(content)
   content = content:gsub("^\xEF\xBB\xBF", "")
   local result = {}
   local section = result
+  -- A repeated [name] header is invalid TOML, and this parser used to merge
+  -- the two sections silently: `[pg]` twice with different keys accepted both,
+  -- a table the Rust side (and every real parser) rejects. Track the names so
+  -- the typo fails the same way a duplicate key does.
+  local seen_sections = {}
 
   for line in content:gmatch("([^\n]*)\n?") do
     local trimmed = trim(line)
@@ -412,6 +417,10 @@ function M.parse(content)
       if name == "" then
         return nil, "Empty table header"
       end
+      if seen_sections[name] then
+        return nil, "Duplicate table: " .. name
+      end
+      seen_sections[name] = true
       if not result[name] then
         result[name] = {}
       end

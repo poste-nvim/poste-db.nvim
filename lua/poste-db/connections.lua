@@ -261,16 +261,17 @@ end
 --- §3.2.2). The drivers enforce it: `postgres://::1:5432/db` is refused as
 --- `error with configuration: empty host` before a socket is opened (measured
 --- with `poste introspect`), so `host = "::1"` in connections.toml was
---- unusable. Only hex digits plus colons count as an address, so the common
---- mistake of leaving the port in the host field (`localhost:5432`) is not
---- rewritten into something else; an already bracketed host passes through,
---- being the form that worked. Mirror of Rust `sql_connection.rs::url_host`
---- (same documented pair as to_url / build_conn_url).
+--- unusable. Any unbracketed host containing a colon is bracketed: after the
+--- port-in-host rejection above, a colon can only be an address separator
+--- (including IPv4-mapped literals like `::ffff:192.168.1.1`, which the old
+--- hex-only test let through). An already bracketed host passes through.
+--- Mirror of Rust `sql_connection.rs::url_host` (same documented pair as
+--- to_url / build_conn_url).
 --- @param host string
 --- @return string
 local function url_host(host)
   if host:sub(1, 1) == "[" then return host end
-  if host:find(":", 1, true) and host:match("^[%x:]+$") then
+  if host:find(":", 1, true) then
     return "[" .. host .. "]"
   end
   return host

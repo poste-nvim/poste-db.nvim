@@ -467,6 +467,14 @@ describe("toml.parse inline-table duplicate keys", function()
     assert.matches("Duplicate key: to", err)
   end)
 
+  it("rejects a repeated table header instead of merging it", function()
+    -- `[pg] x=1` then `[pg] y=2` is invalid TOML; silently merging both keys
+    -- disagreed with every other parser and hid the typo.
+    local parsed, err = toml.parse("[pg]\nx = 1\n[pg]\ny = 2\n")
+    assert.is_nil(parsed)
+    assert.matches("Duplicate table: pg", err)
+  end)
+
   it("still accepts a healthy inline table", function()
     local res, err = toml.parse('t = { to = "a", user = "u" }')
     assert.is_nil(err)
