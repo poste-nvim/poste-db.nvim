@@ -584,4 +584,14 @@ describe("format_dataset on explicitly-null envelope fields", function()
     assert.is_true(ok2)
     assert.truthy(table.concat(lines2, "\n"):find("no results", 1, true))
   end)
+
+  it("cell_to_string tolerates a null column type for any cell kind", function()
+    -- The same null type that normalize_type guards reached cell_to_string's
+    -- own `col.type:lower()`/`:upper()` and raised on string and boolean cells.
+    for _, cell in ipairs({ "x", true, false, 1, { a = 1 } }) do
+      local ok, out = pcall(fmt.cell_to_string, cell, { type = vim.NIL })
+      assert.is_true(ok)
+      assert.is_string(out)
+    end
+  end)
 end)

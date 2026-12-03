@@ -200,7 +200,11 @@ local function cell_to_string(val, col)
     return "<null>"
   end
   if type(val) == "boolean" then
-    if col and col.type and col.type:lower():match("^tinyint") then
+    -- `type(col.type) == "string"`, not `col.type and ...`: a column whose
+    -- type decoded from JSON `null` is the truthy vim.NIL userdata, and the
+    -- `:lower()` call raised, dropping the whole format pass.
+    local ctype = col and col.type
+    if type(ctype) == "string" and ctype:lower():match("^tinyint") then
       return val and "1" or "0"
     end
     return tostring(val)
@@ -229,7 +233,8 @@ local function cell_to_string(val, col)
     s = tostring(val)
   end
   -- Convert timestamps to local timezone
-  if col and col.type and col.type:upper():match("TIME") then
+  local ctype = col and col.type
+  if type(ctype) == "string" and ctype:upper():match("TIME") then
     s = format_datetime_local(s)
   end
   -- Replace newlines with a visual indicator so nvim_buf_set_lines doesn't break

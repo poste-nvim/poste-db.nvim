@@ -12,13 +12,12 @@ function M.next_sort_state(tab, col)
 end
 
 function M.build_sort_render_payload(tab, active_idx)
-  local sql_format = require("poste-db.format")
-  -- Resultset tabs are always layout-aware now (render_dataset guarantees
-  -- tab.layout); render the current page of the sorted view.
-  local lines, meta = sql_format.render_view(
-    tab.layout, tab.view_indices, tab.page, tab.page_size,
-    { row_number_mode = tab.row_number_mode or "source" }
-  )
+  -- The row window is the page renderer's decision, not a second copy of it:
+  -- with pagination off it renders the WHOLE view (page_size = total), so
+  -- passing tab.page_size here showed 10 of 40 rows after a sort.
+  tab.is_sorting = true
+  local lines, meta = require("poste-db.buffer.page").render_current_view(tab)
+  tab.is_sorting = false
   return lines, meta, {
     keep_tabs = true,
     tab_index = active_idx,

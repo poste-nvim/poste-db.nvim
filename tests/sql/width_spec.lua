@@ -33,6 +33,14 @@ describe("width.display_width (terminal mode)", function()
     assert.equals(5, width.display_width("hello"))
   end)
 
+  it("counts a TAB at its real cell width, not one byte per cell", function()
+    -- The ASCII fast path used `#s`, so a tab stopped the fast path and the
+    -- measured width fell back to the oracle; counting it as 1 misaligned
+    -- every row carrying one.
+    assert.equals(vim.fn.strdisplaywidth("\t"), width.display_width("\t"))
+    assert.is_true(width.display_width("a\tb") > 3)
+  end)
+
   it("keeps Mn non-spacing marks at zero width", function()
     assert.equals(4, width.display_width("cafe" .. vim.fn.nr2char(0x0301)))
   end)

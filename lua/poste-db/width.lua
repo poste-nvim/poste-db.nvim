@@ -151,9 +151,13 @@ end
 function M.display_width(s)
   if s == nil then return 0 end
   if type(s) ~= "string" then s = tostring(s) end
+  -- `#s` is right for printable ASCII only: a control byte (TAB above all)
+  -- paints more than one cell, and a dataset row carrying `\t` misaligned
+  -- every border and column offset when it was counted as one.
   local ascii = true
   for i = 1, #s do
-    if s:byte(i) >= 0x80 then ascii = false break end
+    local b = s:byte(i)
+    if b >= 0x80 or b < 0x20 or b == 0x7f then ascii = false break end
   end
   if ascii then return #s end
 
@@ -188,7 +192,8 @@ function M.display_width_capped(s, cap)
   if #s >= cap then
     local ascii_prefix = true
     for i = 1, cap do
-      if s:byte(i) >= 0x80 then ascii_prefix = false break end
+      local b = s:byte(i)
+      if b >= 0x80 or b < 0x20 or b == 0x7f then ascii_prefix = false break end
     end
     if ascii_prefix then return cap end
   end
@@ -225,7 +230,13 @@ function M.truncate(s, max_dw)
     -- Only when the cut lands on an ASCII boundary: a following multibyte
     -- character may be a zero-width mark that belongs to the last kept cell
     -- (`e` + U+0301), and the general path below is what knows that.
-    if #prefix == max_dw and not prefix:find("[\128-\255]") and (nextb == nil or nextb < 0x80) then
+    -- A TAB inside the prefix measures more than one cell, so the byte cut is
+    -- wrong for it (display_width's fast path refuses it for the same reason);
+    -- unsupported control bytes too, to stay symmetric.
+    if #prefix == max_dw
+      and not prefix:find("[\128-\255]")
+      and not prefix:find("[%z\1-\9\11-\31\127]")
+      and (nextb == nil or nextb < 0x80) then
       return prefix
     end
   end

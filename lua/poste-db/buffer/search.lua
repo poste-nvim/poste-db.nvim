@@ -450,7 +450,15 @@ function M.clear_filter_search()
     vim.api.nvim_buf_clear_namespace(D.dataset_buffer, D.search_ns, 0, -1)
   end
   if had_filter or had_search then
-    tab.view_indices = nil
+    -- The filter is gone, but a sort may still be active: dropping
+    -- view_indices outright rendered source order under a winbar that kept
+    -- showing ↑/↓. Recompute from what remains; with no sort, a plain nil
+    -- view is the "source order" state the render path expects.
+    if tab.sort then
+      D.compute_view_indices(tab)
+    else
+      tab.view_indices = nil
+    end
     tab.row_number_mode = "source"
     if tab.layout then
       require("poste-db.buffer.page").refresh_page()

@@ -139,6 +139,22 @@ describe("buffer_search view changes and search state", function()
     assert.equals(0, tab.search_total_matches)
   end)
 
+  it("clearing a filter keeps an active sort applied to the view", function()
+    -- Dropping view_indices outright rendered source order while the winbar
+    -- still showed the ↑/↓ arrow.
+    tab = new_tab(nil)
+    tab.sort = { col = 1, ascending = false }
+    tab.filter_active = true
+    tab.filter_col = 1
+    tab.filtered_indices = { 1 }
+    real_dataset.compute_view_indices(tab)
+    assert.same({ 1 }, tab.view_indices)
+
+    search.clear_filter_search()
+
+    assert.same({ 3, 2, 1 }, tab.view_indices, "all rows, descending by fruit")
+  end)
+
   it("n and N walk the match list and wrap at both ends", function()
     -- the arithmetic lives in next/prev_search_match and had no test: `n` steps
     -- forward from the current index, `N` backward, and both wrap. The walk

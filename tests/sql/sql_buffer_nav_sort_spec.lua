@@ -48,4 +48,26 @@ describe("buffer_nav_sort", function()
     sort.build_sort_render_payload = saved_builder
     assert.is_true(ok, err)
   end)
+
+  it("renders the whole view when pagination is off", function()
+    -- build_sort_render_payload used to pass tab.page_size (10) regardless of
+    -- pagination, so sorting a 40-row result with paging off showed 10 rows.
+    local format = require("poste-db.format")
+    local rows = {}
+    for i = 1, 40 do rows[i] = { i } end
+    local data = {
+      type = "resultset",
+      results = { { columns = { { name = "id", type = "INT" } }, rows = rows } },
+    }
+    local _, _, layout = format.format_resultset(data)
+    local tab = {
+      data = data, layout = layout, rows_source = rows, page = 1, page_size = 10,
+      pagination_enabled = false, sort = nil, row_number_mode = "source",
+    }
+    tab.view_indices = {}
+    for i = 1, 40 do tab.view_indices[i] = i end
+
+    local _, meta = sort.build_sort_render_payload(tab, 1)
+    assert.equals(40, meta.row_count)
+  end)
 end)
