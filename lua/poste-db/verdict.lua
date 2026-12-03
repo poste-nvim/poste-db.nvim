@@ -8,8 +8,10 @@
 --- plan float. This module keeps that rule in one place: the flag decides, the
 --- text only explains.
 ---
---- Deliberately dependency-free, so every reader can require it without a cycle
---- and without a spec being able to stub another module's behaviour by accident.
+--- Free of eager dependencies, so every reader can require it without a cycle
+--- and without a spec being able to stub another module's behaviour by
+--- accident. `is_query_sql` lazily requires `lex` (which only needs
+--- `constants`), so the common verdict readers still pay nothing.
 local M = {}
 
 --- Shown when a statement is flagged failed but carried no message. Naming the
