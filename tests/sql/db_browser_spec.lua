@@ -252,6 +252,21 @@ describe("db_browser flatten_tree", function()
     assert.are.same({}, count_ranges)
   end)
 
+  it("keeps a name containing CR/LF on one line", function()
+    -- Identifiers can legally contain newlines; nvim_buf_set_lines rejects
+    -- them, so one such table used to take the whole tree down.
+    local node = {
+      node_type = "table", name = "a\nb", full_name = "a\nb",
+      children = nil, expanded = false, loading = false,
+      meta = { table_type = "BASE TABLE" },
+    }
+    local lines = flatten_tree({ node })
+    assert.equals(1, #lines)
+    assert.is_nil(lines[1]:find("\n", 1, true))
+    assert.truthy(lines[1]:find("a b", 1, true))
+    assert.equals("a\nb", node.name, "the real name stays on the node")
+  end)
+
   it("expanded node shows children", function()
     local col1 = {
       node_type = "column", name = "id", full_name = "id", children = {},

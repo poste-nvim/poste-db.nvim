@@ -497,6 +497,14 @@ function M.load_connections(callback, search_dir)
         table.sort(names)
         for _, name in ipairs(names) do
           local conn = parsed[name]
+          -- Only [section] tables are connections: a top-level scalar
+          -- (`version = 2`) in a shared connections.toml would otherwise be
+          -- indexed as `conn.dialect` and crash the browser before it draws.
+          if type(conn) ~= "table" then goto continue end
+          -- Aliases (`postgresql`, `mariadb`) pass is_sql_dialect but decide
+          -- branches below (postgres gets schema nodes, others list tables);
+          -- store the base dialect so those checks see what the server is.
+          conn.dialect = const.normalize_dialect(conn.dialect)
           -- Skip dialects poste-db does not support (satellite sections from a
           -- shared connections.toml, e.g. redis)
           if not const.is_sql_dialect(conn.dialect) then goto continue end

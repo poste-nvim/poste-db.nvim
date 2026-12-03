@@ -183,8 +183,13 @@ local function find_target_db(buf_line)
   return nil
 end
 
+--- connections.toml is discovered from the SQL source buffer the browser was
+--- opened over, not the process cwd: `db_browser.util.get_search_dir` is the
+--- same rule the copy/catalog paths use, and a browser opened over another
+--- project's file would otherwise list the wrong config. Fall back to cwd when
+--- the browser predates a source buffer (or it has been wiped).
 local function get_search_dir()
-  return vim.fn.getcwd()
+  return util.get_search_dir(source_buf)
 end
 M.get_search_dir = get_search_dir
 

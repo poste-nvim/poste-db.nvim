@@ -401,6 +401,9 @@ function M.run_sql_request()
   --         visual selection, USE, or no connection → exec-file
   local use_session = not is_visual and conn_url and stmt_sql_raw and not is_use_stmt(stmt_sql_raw)
 
+  local conn_name = ctx.connection
+  if conn_name == vim.NIL then conn_name = nil end
+
   -- Response handling lives in sql_runner/response.lua; every request-scoped
   -- value is passed explicitly so nothing closes over request locals.
   local response_deps = {
@@ -421,6 +424,9 @@ function M.run_sql_request()
     vis_end = _vis_end,
     set_lines = set_lines,
     block_result_line = block_result_line,
+    -- SQL buffers name their connection ("pg-dev"); the response echoes the
+    -- resolved URL. The browser refresh needs the name to find its node.
+    connection_name = conn_name,
   }
 
   local on_response = function(parsed)
@@ -432,8 +438,6 @@ function M.run_sql_request()
   end
 
   local executor = require("poste-db.executor")
-  local conn_name = ctx.connection
-  if conn_name == vim.NIL then conn_name = nil end
   executor.execute({
     sql = stmt_sql_raw or buf_content,
     sql_statements = sql_statements,

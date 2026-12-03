@@ -246,7 +246,15 @@ function M.handle(deps, parsed)
     -- Refresh DB browser tree for the connection/database used
     local db_browser = require("poste-db.db_browser.init")
     if db_browser.is_open() and parsed.connection then
-      db_browser.refresh_by_conn(parsed.connection, parsed.database)
+      -- The envelope carries the resolved URL; tree nodes are keyed by the
+      -- connection NAME, so matching the URL against node.name never hit and
+      -- the tree stayed stale after DDL. Prefer the name the runner resolved.
+      local conn_name = deps.connection_name
+      if not conn_name then
+        local ok_c, connections = pcall(require, "poste-db.connections")
+        conn_name = ok_c and connections.name_for_url(parsed.connection) or nil
+      end
+      db_browser.refresh_by_conn(conn_name or parsed.connection, parsed.database)
     end
   end)
   if not ok_cb then

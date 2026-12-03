@@ -98,8 +98,11 @@ local function build_menu_lines(node, context)
   for _, item in ipairs(defs) do
     max_label = math.max(max_label, #item.label)
   end
-  local width = math.max(dw("  [x] " .. node.name) + 8, dw("  [x] " .. string.rep("X", max_label)) + 4)
-  local title = node.node_type:sub(1, 1):upper() .. node.node_type:sub(2) .. ": " .. node.name
+  -- One-line title/label: a name with CR/LF raises inside nvim_buf_set_lines
+  -- in float_window.open, taking the whole menu down.
+  local node_label = require("poste-db.db_browser.tree").display_name(node.name)
+  local width = math.max(dw("  [x] " .. node_label) + 8, dw("  [x] " .. string.rep("X", max_label)) + 4)
+  local title = node.node_type:sub(1, 1):upper() .. node.node_type:sub(2) .. ": " .. node_label
   width = math.max(width, dw(title) + 4)
   local title_pad = width - dw(title) - 2
 

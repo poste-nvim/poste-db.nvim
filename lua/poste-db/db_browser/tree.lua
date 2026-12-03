@@ -23,6 +23,19 @@ function M.null_or(value, fallback)
   return value
 end
 
+--- One-line form of a name for buffer lines, winbar and float titles.
+--- An identifier is allowed to contain CR/LF (`CREATE TABLE "a\nb"`), but
+--- nvim_buf_set_lines and winbar reject embedded newlines, so the whole tree
+--- or context menu failed to draw for such a name. The real name stays in
+--- `node.name` — this is display only, so every consumer (line map, yank, DDL)
+--- still sees the exact identifier.
+--- @param s string|nil
+--- @return string
+function M.display_name(s)
+  if s == nil then return "?" end
+  return (tostring(s):gsub("[\r\n]", " "))
+end
+
 function M.make_connection_node(conn_info)
   return {
     node_type = "connection",
@@ -183,7 +196,8 @@ function M.flatten_tree(nodes, depth, multi_select)
       type_suffix = " (view)"
     end
 
-    local prefix = indent .. marker .. icon .. " " .. node.name .. type_suffix
+    local display = M.display_name(node.name)
+    local prefix = indent .. marker .. icon .. " " .. display .. type_suffix
     local count_text = ""
     if node.children and #node.children > 0 then
       count_text = " " .. #node.children
@@ -269,6 +283,7 @@ function M.apply_highlights(buf, line_count, count_ranges, line_to_node, multi_s
     if not node then goto continue end
 
     local text = vim.api.nvim_buf_get_lines(buf, i - 1, i, false)[1] or ""
+    local display = M.display_name(node.name)
 
     local first_content, is_marker = scan_prefix(text)
     if first_content == 0 then goto continue end
@@ -327,9 +342,9 @@ function M.apply_highlights(buf, line_count, count_ranges, line_to_node, multi_s
     end
 
     if node.node_type == "column" and node.meta then
-      local name_pos = text:find(node.name, 1, true)
+      local name_pos = text:find(display, 1, true)
       if name_pos then
-        local name_end = name_pos + #node.name - 1
+        local name_end = name_pos + #display - 1
         local after_name = text:sub(name_end + 1)
         local type_match = after_name:match("^ (%w+)")
         local parens = after_name:match("^ %w+(%([%d,]*%))")

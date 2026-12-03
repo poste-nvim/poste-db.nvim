@@ -66,6 +66,46 @@ describe("db_browser load_connections", function()
     for _, n in ipairs(nodes) do names[#names + 1] = n.name end
     assert.same({ "main" }, names)
   end)
+
+  it("ignores a top-level scalar instead of indexing it as a connection", function()
+    -- A shared connections.toml may carry `version = 2`; reading conn.dialect
+    -- on a number crashed the browser before any tree rendered.
+    fake_toml = {
+      pg = { dialect = "postgres" },
+      version = 2,
+    }
+    local nodes, ok = nil, true
+    -- Also swallow an async raise from the scheduled callback (vim.schedule
+    -- prints it but does not fail the test), so a regression fails visibly.
+    local scheduled = vim.schedule
+    vim.schedule = function(fn)
+      scheduled(function()
+        local ran = pcall(fn)
+        if not ran then ok = false end
+      end)
+    end
+    browser_async.load_connections(function(result) nodes = result end, "/fake/dir")
+    flush()
+    vim.schedule = scheduled
+    assert.is_true(ok)
+    assert.same({ "pg" }, { nodes[1].name })
+  end)
+
+  it("stores the base dialect for an alias", function()
+    -- `mariadb` passes is_sql_dialect but the tree branches on "postgres" /
+    -- otherwise, so the stored dialect must already be normalized.
+    fake_toml = { maria = { dialect = "mariadb" } }
+    local dialect
+    local saved_make = package.loaded["poste-db.db_browser.tree"].make_connection_node
+    package.loaded["poste-db.db_browser.tree"].make_connection_node = function(entry)
+      dialect = entry.dialect
+      return { node_type = "connection", name = entry.name }
+    end
+    browser_async.load_connections(function() end, "/fake/dir")
+    flush()
+    assert.equals("mysql", dialect)
+    package.loaded["poste-db.db_browser.tree"].make_connection_node = saved_make
+  end)
 end)
 
 -- Restored at file scope, not after_each: load_connections re-resolves its
