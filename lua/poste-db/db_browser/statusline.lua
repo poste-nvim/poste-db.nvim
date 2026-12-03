@@ -116,7 +116,10 @@ end
 --- CursorMoved calls this per keystroke; when the built text is unchanged
 --- (cursor moved within one node's rows) nothing is re-set and no redraw
 --- is forced.
-local _last_text = nil
+-- Per-window, not module-global: two browser windows can show the same path,
+-- and a shared memo made the second skip its own statusline write (it kept
+-- the default) after a split or a reopen.
+local _last_text = {}
 
 function M.update(browser_buf, path, comment, multi_select)
   if not browser_buf or not vim.api.nvim_buf_is_valid(browser_buf) then return end
@@ -132,10 +135,10 @@ function M.update(browser_buf, path, comment, multi_select)
         width = vim.api.nvim_win_get_width(win)
       end
       local text = M.build(path, comment, multi_select, width)
-      if text == _last_text then
+      if text == _last_text[win] then
         return
       end
-      _last_text = text
+      _last_text[win] = text
       pcall(vim.api.nvim_set_option_value, "statusline", text, { win = win })
     end
   end

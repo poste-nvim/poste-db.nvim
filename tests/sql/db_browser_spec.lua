@@ -779,6 +779,27 @@ describe("db_browser yank register indicator", function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 
+  it("updates every browser window showing the same path", function()
+    -- The unchanged-text memo was module-global, so a second window with the
+    -- same content skipped its own write and kept the default statusline.
+    local buf = vim.api.nvim_create_buf(false, false)
+    local w1 = vim.api.nvim_open_win(buf, true, { split = "right", width = 20 })
+    local w2 = vim.api.nvim_open_win(buf, false, { split = "below", height = 3 })
+    vim.api.nvim_set_option_value("statusline", "DEFAULT", { win = w1 })
+    vim.api.nvim_set_option_value("statusline", "DEFAULT", { win = w2 })
+
+    statusline.update(buf, "pg-dev  blog", nil, { active = false, selected = {} })
+
+    for _, win in ipairs({ w1, w2 }) do
+      local text = vim.api.nvim_get_option_value("statusline", { win = win })
+      assert.truthy(text:find("pg%-dev") ~= nil, "window " .. win .. " got the path")
+    end
+
+    vim.api.nvim_win_close(w2, true)
+    vim.api.nvim_win_close(w1, true)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+
   it("clear drops the register immediately", function()
     yank.set({ kind = "table", name = "posts", conn = "maria-dev", db = "blog", dialect = "mysql" })
     assert.is_truthy(yank.get(), "register holds the entry")

@@ -728,16 +728,30 @@ function M.run_test_via_tunnel(conn)
     return
   end
 
-  local resp = require("poste-db.exec_run").run_sql("SELECT 1", {
+  -- Async, like the non-tunnel probe: run_sql waits on vim.system, which
+  -- blocks the editor for the whole sync timeout on a slow tunnel.
+  local done = false
+  local function report(ok)
+    if done then return end
+    done = true
+    vim.schedule(function()
+      vim.notify(
+        ok and string.format("✓ Connection '%s' OK (via tunnel)", conn.name)
+          or string.format("✗ Connection '%s' FAILED (via tunnel)", conn.name),
+        ok and vim.log.levels.INFO or vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    end)
+  end
+  require("poste-db.exec_run").run_async("SELECT 1", {
     conn_url = url,
     database = conn.database or "",
     log_source = "connection",
     log_extra = { connection = conn.name },
+  }, {
+    on_response = function(resp) report(resp ~= nil and not resp.has_error) end,
+    -- The executor reports a start failure through on_error; a SQL error
+    -- arrives as a normal response, so both paths are covered.
+    on_error = function() report(false) end,
   })
-  local ok = resp ~= nil and not resp.has_error
-  vim.notify(
-    ok and string.format("✓ Connection '%s' OK (via tunnel)", conn.name)
-      or string.format("✗ Connection '%s' FAILED (via tunnel)", conn.name), ok and vim.log.levels.INFO or vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
 end
 
 --- Run the test for a specific connection.
