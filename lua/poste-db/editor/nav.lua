@@ -92,8 +92,15 @@ local function render_source_row_line(tab, row_idx)
   local line_idx = meta.data_start_line + visible - 1
   local row = tab.rows_source and tab.rows_source[row_idx] or tab.layout.rows[row_idx]
   if not row then return end
-  local new_line = fmt.render_row(row, tab.layout, fmt.row_number_of(meta, visible) or row_idx)
+  local new_line, starts = fmt.render_row(row, tab.layout, fmt.row_number_of(meta, visible) or row_idx)
   if not new_line then return end
+  -- Refresh this line's cached cell offsets: an edit that changes a cell's
+  -- width (e.g. "ab" → "中") shifts every column to its right, and the old
+  -- byte starts left cell highlight/search/cursor on the wrong text.
+  if starts and tab.buffer_col_starts then
+    tab.buffer_col_starts[line_idx] =
+      require("poste-db.buffer.render").pad_col_starts(starts, tab.layout.col_widths)
+  end
   if tab.padded[line_idx] then
     tab.padded[line_idx] = "  " .. new_line
   end

@@ -104,29 +104,38 @@ end
 --- positions are not mapped here: the header float slices the rendered
 --- header text per-char, which stays byte-vs-display correct for multibyte
 --- names and sort indicators.
+--- Pad one row's `col_starts` (raw render output) into the buffer-offset shape
+--- the cursor/cell code reads. Shared by the full-page map build and the
+--- in-place row redraw after an edit, so the two cannot disagree.
+--- @param starts table[]  render_row/data_row's col_starts
+--- @param widths number[]  layout.col_widths
+--- @return table[]
+function M.pad_col_starts(starts, widths)
+  local padded_starts = {}
+  local cum = D.LEFT_PADDING + 2
+  for col_idx, cell in ipairs(starts) do
+    local w = widths and widths[col_idx] or 0
+    local disp_start = cum
+    local disp_end = disp_start + w + 1
+    padded_starts[col_idx] = {
+      ext_start = cell.ext_start + D.LEFT_PADDING,
+      ext_end = cell.ext_end + D.LEFT_PADDING,
+      disp_start = disp_start,
+      disp_end = disp_end,
+    }
+    cum = disp_end + 2
+  end
+  return padded_starts
+end
+
 function M.build_column_start_maps(tab, meta)
   tab.buffer_col_starts = {}
   if meta and meta.col_starts then
     for i, starts in ipairs(meta.col_starts) do
       local line_idx = meta.data_start_line + i - 1
-      local padded_starts = {}
-      local cum = D.LEFT_PADDING + 2
-      for col_idx, cell in ipairs(starts) do
-        local w = meta.col_widths and meta.col_widths[col_idx] or 0
-        local disp_start = cum
-        local disp_end = disp_start + w + 1
-        padded_starts[col_idx] = {
-          ext_start = cell.ext_start + D.LEFT_PADDING,
-          ext_end = cell.ext_end + D.LEFT_PADDING,
-          disp_start = disp_start,
-          disp_end = disp_end,
-        }
-        cum = disp_end + 2
-      end
-      tab.buffer_col_starts[line_idx] = padded_starts
+      tab.buffer_col_starts[line_idx] = M.pad_col_starts(starts, meta.col_widths)
     end
   end
-
 end
 
 return M

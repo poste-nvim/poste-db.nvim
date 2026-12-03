@@ -594,4 +594,17 @@ describe("format_dataset on explicitly-null envelope fields", function()
       assert.is_string(out)
     end
   end)
+
+  it("renders a null translated/original SQL instead of raising", function()
+    -- Both fields arrive from the binary and may be explicit JSON null; the
+    -- footnote's gsub/concat then took the whole response down.
+    local ok, lines = pcall(fmt.format_dataset, { body = vim.json.encode({
+      type = "resultset",
+      results = { { columns = { { name = "a", type = "TEXT" } }, rows = { { "x" } },
+        row_count = 1, translated_sql = vim.NIL, original_sql = vim.NIL } },
+      total_rows = 1, connection = "c", dialect = "sqlite",
+    }) })
+    assert.is_true(ok)
+    assert.truthy(table.concat(lines, "\n"):find("a", 1, true))
+  end)
 end)

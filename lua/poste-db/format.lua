@@ -546,7 +546,9 @@ end
 --- embedded raw multi-line statement would abort the whole render.
 local function append_translated_footnote(lines, layout)
   local footnote_width = math.max(40, (vim.o.columns or 80) - 4)
-  local original = (layout.original_sql or ""):gsub("%s*\n%s*", " ")
+  -- `util.named`, not `or ""`: a JSON null is the truthy vim.NIL, and the
+  -- gsub/concat below would raise inside an unpcall'd render seam.
+  local original = (util.named(layout.original_sql) or ""):gsub("%s*\n%s*", " ")
   lines[#lines + 1] = "  -- " .. original
   lines[#lines + 1] = ""
   -- wrap_line keeps a leading run of spaces as a hanging indent, so wrapping
@@ -554,7 +556,7 @@ local function append_translated_footnote(lines, layout)
   -- land inside footnote_width; the marker row then swaps that pad for the
   -- ⚡ prefix, which occupies the same five cells.
   local pad = "     "
-  local wrapped = wrap_line(pad .. layout.translated_sql, footnote_width)
+  local wrapped = wrap_line(pad .. (util.named(layout.translated_sql) or ""), footnote_width)
   local first = wrapped[1]
   if first:sub(1, #pad) == pad then first = first:sub(#pad + 1) end
   lines[#lines + 1] = "  ⚡ " .. first
