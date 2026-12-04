@@ -205,7 +205,8 @@ cross-repo contracts are:
 | [Audit 2026-11-04](./audit-2026-11-04.md) | Round 7: jobstart chunk contract, null-type render armor, DDL/`USE` routing, dead-code removal and perf points |
 | [Audit 2026-11-21](./audit-2026-11-21.md) | Round 8: AI/completion, introspect/nav/highlights, buffer/editor/diagnostics — shared components (`schema_cache`, `ddl`, `util.each_line`/`fuzzy_match`), guards, tests, measured perf |
 | [Audit 2026-12-02](./audit-2026-12-02.md) | Round 9: BOM-safe block scoping + DDL classification, null `results` armor in the response router, `open_centered` folded into `open()`, one dirty-edit guard; luacheck 4 → 0 |
+| [Audit 2026-12-04](./audit-2026-12-04.md) | Round 10: comment-only visual blocks, cross-section Tree-sitter spans, `###` stripping, BOM `USE`, pagination-off sort/filter, TAB width, null envelope fields, shared verdict/browser guards |
 
 ---
 
-*SQL developer documentation — Last updated: 2026-12-02 (audit round 9: BOM-safe `lex`/`ddl`, null-`results` response armor, `open_centered` → `open()`, shared dirty-edit guard, luacheck 0)*
+*SQL developer documentation — Last updated: 2026-12-04 (audit round 10: section-boundary fixes, pagination-off sort/filter, null envelope armor, shared verdict/browser guards)*
