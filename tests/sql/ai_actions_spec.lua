@@ -440,6 +440,33 @@ describe("poste-db.ai.actions", function()
       state_sql.last_error = nil
     end)
 
+    it("renders returned results even when an earlier statement failed", function()
+      -- A greedy batch can succeed on one statement and fail on the next. The
+      -- early-return-on-has_error shape discarded the whole dataset tab and
+      -- left the chat with only an error string.
+      local body = vim.json.encode({
+        results = {
+          { columns = { { name = "id", type = "INT" } }, rows = { { 1 } }, row_count = 1 },
+          { error = "duplicate key value violates unique constraint" },
+        },
+      })
+      package.loaded["poste-db.executor"] = {
+        execute = function(opts)
+          opts.on_response({ has_error = true, body = body })
+        end,
+      }
+      local err, note
+      actions.execute_sql("SELECT 1; INSERT INTO t VALUES (1)", {
+        { type = "context", context = "db", data = { connection = "my-blog", database = "blog" } },
+      }, function(e, n) err, note = e, n end)
+      vim.wait(500, function() return note ~= nil or err ~= nil end)
+
+      assert.truthy(err:find("duplicate key", 1, true))
+      assert.is_nil(note)
+      assert.truthy(captured.rendered, "the successful result must still be rendered")
+      assert.truthy(captured.rendered.original_sql:find("SELECT 1", 1, true))
+    end)
+
     -- A result event whose `status` says "error" without an `error` string is
     -- still a failure: `exec_run` counts the status, not the text. Before this
     -- case was handled the loop found nothing to report and the turn answered
@@ -463,7 +490,9 @@ describe("poste-db.ai.actions", function()
 
       assert.is_nil(note)
       assert.truthy(err:find("without a message", 1, true))
-      assert.is_nil(captured.rendered)
+      -- The error text is still reported, but the response itself is rendered:
+      -- a failed statement must not wipe a dataset the same batch populated.
+      assert.truthy(captured.rendered)
       assert.truthy(state_sql.last_error)
       state_sql.last_error = nil
     end)

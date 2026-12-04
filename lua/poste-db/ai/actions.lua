@@ -233,17 +233,10 @@ function M.execute_sql(sql, refs, cb)
         if not in_band then in_band = verdict.UNEXPLAINED_FAILURE end
       end
       vim.schedule(function()
-        if in_band then
-          require("poste-db.state").last_error = {
-            message = in_band,
-            sql = sql,
-            connection = conn,
-            database = database,
-            at = os.time(),
-          }
-          cb("SQL error: " .. in_band, nil)
-          return
-        end
+        -- Render what the server returned BEFORE reporting the failure, the
+        -- same order sql_runner/response.handle uses. Returning early on
+        -- has_error dropped every successful tab in a mixed batch and hid the
+        -- failing statement's own result.
         local ok_r, render_err = pcall(function()
           -- A DDL code block changes the schema exactly like a DDL typed into
           -- a SQL buffer, but this path never goes through
@@ -256,12 +249,23 @@ function M.execute_sql(sql, refs, cb)
           end
           M.render_dataset(parsed, sql)
         end)
-        if ok_r then
-          cb(nil, "✓ executed against " .. conn .. (database and ("/" .. database) or "")
-            .. " — results are in the dataset view")
-        else
+        if not ok_r then
           cb("dataset render failed: " .. tostring(render_err), nil)
+          return
         end
+        if in_band then
+          require("poste-db.state").last_error = {
+            message = in_band,
+            sql = sql,
+            connection = conn,
+            database = database,
+            at = os.time(),
+          }
+          cb("SQL error: " .. in_band, nil)
+          return
+        end
+        cb(nil, "✓ executed against " .. conn .. (database and ("/" .. database) or "")
+          .. " — results are in the dataset view")
       end)
     end,
     on_error = function(message)
