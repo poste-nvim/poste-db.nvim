@@ -261,6 +261,7 @@ describe("dataset history sidebar keymaps", function()
   -- used to close the sidebar. Runs against real headless windows.
   local buffer_mod = require("poste-db.buffer")
   local history
+  local sql_state = require("poste-db.state")
 
   local function make_env()
     D.history = {}
@@ -308,6 +309,21 @@ describe("dataset history sidebar keymaps", function()
     D.active_history = 0
     D.tabs = {}
     D.active_tab_idx = 0
+    sql_state.last_dataset = nil
+  end)
+
+  it("clears last_dataset when switching to an entry with no result tabs", function()
+    make_env()
+    add_entry("get users").tabs[1].data = {
+      type = "resultset",
+      results = { { columns = { { name = "id" } }, rows = { { 1 } } } },
+    }
+    D.new_entry({ label = "failed" })
+    buffer_mod.switch_history_entry(1)
+    assert.same(D.history[1].tabs[1].data, sql_state.last_dataset)
+
+    buffer_mod.delete_history_entry(1)
+    assert.is_nil(sql_state.last_dataset)
   end)
 
   it("<CR> activates the entry under the cursor (newest-first display)", function()

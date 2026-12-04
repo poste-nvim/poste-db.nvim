@@ -259,7 +259,11 @@ end
 local function apply_tab_state(tab)
   sql_state.cell.row = tab.cursor.row
   sql_state.cell.col = tab.cursor.col
-  if tab.data then sql_state.last_dataset = tab.data end
+  -- A tab without data (error/affected, or no result at all) must clear the
+  -- previous request's dataset: "ask about this result" reads state.last_dataset
+  -- and would otherwise send rows from a request the user has navigated away
+  -- from.
+  sql_state.last_dataset = tab.data
 end
 
 --- Render the currently active tab (D.T()) into the dataset window.
@@ -372,6 +376,7 @@ end
 --- blank panel.
 local function blank_dataset_panel()
   require("poste-db.buffer.header").close()
+  sql_state.last_dataset = nil
   if D.dataset_buffer and vim.api.nvim_buf_is_valid(D.dataset_buffer) then
     pcall(require("poste-db.buffer.search").apply_search_highlights)
     for _, ns_name in ipairs({ "poste_db_dataset_cell", "poste_db_dataset_cursorline" }) do
