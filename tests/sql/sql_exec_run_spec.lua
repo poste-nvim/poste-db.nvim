@@ -485,6 +485,15 @@ describe("exec_run", function()
       assert.is_nil(er.run_sql("SELECT 1;", { log_source = "spec" }))
       assert.same({ "boom" }, fails)
     end)
+
+    it("names a missing exit code instead of printing 'nil'", function()
+      vim.system = function(_cmd, _opts)
+        return { wait = function() return { code = nil, stdout = "", stderr = "" } end }
+      end
+      local er = require("poste-db.exec_run")
+      assert.is_nil(er.run_sql("SELECT 1;", { log_source = "spec" }))
+      assert.same({ "exec-file exited without an exit code" }, fails)
+    end)
   end)
 
   describe("run_async failed-start delivery", function()

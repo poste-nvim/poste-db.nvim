@@ -408,7 +408,8 @@ local function run_sql(sql, opts)
     local err = (result.stderr and result.stderr ~= "") and result.stderr
       or (result.code == 124
         and ("exec-file did not finish within " .. tostring(SYNC_TIMEOUT_MS / 1000) .. "s — killed locally; the statement may still be running server-side")
-        or ("exec-file exit code " .. tostring(result.code)))
+        or ("exec-file exited " .. (result.code ~= nil and ("with code " .. tostring(result.code))
+          or "without an exit code")))
     sql_log.fail(base, err, vim.uv.now() - t0)
     return nil
   end
