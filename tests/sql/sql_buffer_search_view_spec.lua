@@ -174,4 +174,25 @@ describe("buffer_search view changes and search state", function()
     search.prev_search_match()
     assert.equals(1, tab.search_idx)
   end)
+
+  it("jumps matches by the page the view actually renders when paging is off", function()
+    -- A non-paginated view renders every row, whatever page_size says. The
+    -- page buckets used to be cut at page_size (10), so match 12 was filed
+    -- under page 2 and n/N computed a page the renderer never made.
+    tab = new_tab("a")
+    tab.pagination_enabled = false
+    tab.page_size = 10
+    tab.num_pages = 1
+    tab.rows_source = {}
+    for i = 1, 20 do tab.rows_source[i] = { i == 12 and "target" or "x" } end
+    tab.layout.rows = tab.rows_source
+    search.recompute_after_view_change()
+
+    assert.equals(1, #tab.search_matches)
+    assert.equals(12, tab.search_matches[1].row)
+    assert.is_nil(tab.search_matches_by_page[2],
+      "the only page is page 1, not ceil(12/10)")
+    assert.equals(12, tab.search_matches_by_page[1][1].row)
+    assert.equals(1, tab.page, "the jump must not move to a page that does not render")
+  end)
 end)

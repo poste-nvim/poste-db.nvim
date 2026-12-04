@@ -75,6 +75,15 @@ local function same_value(a, b)
   return a == b
 end
 
+--- Is the dataset currently paged, i.e. does a view position map to a screen
+--- row only relative to `tab.page`? The conjunction appears in three places
+--- (highlighting, jumping, filtering) and they must agree: switching pages is
+--- what turns `match.row` (a view position) into a buffer row, and a caller
+--- that guesses differently highlights the row above or below the match.
+local function is_paginated(tab)
+  return (tab.pagination_enabled and tab.num_pages and tab.num_pages > 1 and tab.layout) and true or false
+end
+
 --- Recompute search matches from search_text against the current view_indices.
 --- The set of matching rows is unchanged by sort/filter (only their order), so
 --- matches are re-derived to keep n/N and highlights correct after a reorder.
@@ -87,6 +96,11 @@ local function compute_matches(tab, text)
     all_indices = {}
     for i = 1, #tab.rows_source do all_indices[i] = i end
   end
+  -- Bucket by the page window the renderer actually uses. A non-paginated
+  -- view renders every row regardless of `page_size`, so cutting the buckets
+  -- at page_size filed match 12 under page 2 and n/N jumped to a page that
+  -- never renders.
+  local page_size = is_paginated(tab) and math.max(1, tab.page_size or 1) or #all_indices
   local total_count = 0
   for view_pos, src_idx in ipairs(all_indices) do
     local row_data = tab.rows_source[src_idx]
@@ -98,7 +112,7 @@ local function compute_matches(tab, text)
         local s = search_text_of(val)
         if s:lower():find(q, 1, true) then
           total_count = total_count + 1
-          local page = math.ceil(view_pos / tab.page_size)
+          local page = page_size > 0 and math.ceil(view_pos / page_size) or 1
           if not tab.search_matches_by_page[page] then
             tab.search_matches_by_page[page] = {}
           end
@@ -111,15 +125,6 @@ local function compute_matches(tab, text)
     end
   end
   tab.search_total_matches = total_count
-end
-
---- Is the dataset currently paged, i.e. does a view position map to a screen
---- row only relative to `tab.page`? The conjunction appears in three places
---- (highlighting, jumping, filtering) and they must agree: switching pages is
---- what turns `match.row` (a view position) into a buffer row, and a caller
---- that guesses differently highlights the row above or below the match.
-local function is_paginated(tab)
-  return (tab.pagination_enabled and tab.num_pages and tab.num_pages > 1 and tab.layout) and true or false
 end
 
 --- Re-derive search matches after view_indices changed (sort/filter) so stale
