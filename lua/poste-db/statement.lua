@@ -197,17 +197,32 @@ end
 -- Single-statement extraction
 ---------------------------------------------------------------------------
 
-local function has_sql_content(stmt_lines, start, stop)
+--- Blanked buffer lines for the `;`/content scans. Built once per call:
+--- every scanner in this module used to run lex.blank_regions over the same
+--- text again (a 20k-line buffer paid 3-4 full scans for one extraction).
+--- Newlines survive blank_regions, so the split lines stay 1:1 with input.
+--- @param lines string[]
+--- @return string[]
+local function blanked_lines_of(lines)
+  return vim.split(lex.blank_regions(table.concat(lines, "\n")), "\n", { plain = true })
+end
+
+local function has_sql_content(stmt_lines, start, stop, blanked_lines)
   -- Judged on the blanked slice, not the raw text: a span that is only a
   -- `/* … */` block comment (or only a quoted literal) has no code to
   -- execute, while its raw text is full of content characters. Blank_regions
   -- keeps newlines, so the blanked join stays line-aligned with the input.
+  if blanked_lines then
+    for i = start, stop do
+      if (blanked_lines[i] or ""):match("%S") then return true end
+    end
+    return false
+  end
   local slice = {}
   for i = start, stop do
     slice[#slice + 1] = stmt_lines[i] or ""
   end
-  local blanked = lex.blank_regions(table.concat(slice, "\n"))
-  return blanked:match("%S") ~= nil
+  return lex.blank_regions(table.concat(slice, "\n")):match("%S") ~= nil
 end
 
 --- Extract a single SQL statement at the cursor position.
@@ -224,6 +239,9 @@ end
 --- @param buf number|nil  buffer handle (for Tree-sitter)
 --- @return string|nil content, number|nil adjusted_line, number|nil stmt_start, number|nil stmt_end, string[] set_lines
 function M.extract_stmt_at_cursor(buf_lines, cursor_line, buf)
+  -- One blanked view for the `;`-scan, the span re-end and the SET probe (see
+  -- blanked_lines_of).
+  local blanked_lines = blanked_lines_of(buf_lines)
   local directives = {}
   for _, l in ipairs(buf_lines) do
     if const.is_directive_comment(l) or l:match("^%s*$") then
@@ -306,8 +324,6 @@ function M.extract_stmt_at_cursor(buf_lines, cursor_line, buf)
     -- statement the way the Lua fallback does (blanked `;`-scan: a `;` inside
     -- a literal, comment or dollar body does not bound it).
     if stmt_start > (stmt_end or 0) then
-      local blanked_lines = vim.split(
-        lex.blank_regions(table.concat(buf_lines, "\n")), "\n", { plain = true })
       stmt_end = #buf_lines
       for i = stmt_start, #buf_lines do
         if (blanked_lines[i] or ""):match(";") then
@@ -330,8 +346,6 @@ function M.extract_stmt_at_cursor(buf_lines, cursor_line, buf)
     -- when neither Tree-sitter nor the binary answered, and starting after a
     -- phantom `;` (or ending at one) sends a truncation of the real
     -- statement off to execute a syntax error.
-    local blanked_lines = vim.split(
-      lex.blank_regions(table.concat(buf_lines, "\n")), "\n", { plain = true })
     if (buf_lines[cursor_line] or ""):match("^%s*$") then
       -- Cursor on empty line: search forward for next statement
       stmt_start = cursor_line
@@ -397,14 +411,12 @@ function M.extract_stmt_at_cursor(buf_lines, cursor_line, buf)
     -- The SET probe reads the blanked buffer: `/* SET @x = 1; */` on one line
     -- is not a statement, and hoisting it ran a commented-out assignment as
     -- part of the prelude.
-    local blanked_all = vim.split(
-      lex.blank_regions(table.concat(buf_lines, "\n")), "\n", { plain = true })
     for i = stmt_start - 1, block_start, -1 do
       local line = buf_lines[i] or ""
       local trimmed = line:match("^%s*(.*)$") or ""
       if trimmed ~= "" then
         -- Nothing but comment/whitespace on this line: keep walking.
-        local code = (blanked_all[i] or ""):match("^%s*(.-)%s*$") or ""
+        local code = (blanked_lines[i] or ""):match("^%s*(.-)%s*$") or ""
         if code ~= "" then
           if trimmed:upper():match("^SET%s+@") then
             table.insert(set_lines, 1, line)
@@ -431,7 +443,7 @@ function M.extract_stmt_at_cursor(buf_lines, cursor_line, buf)
   end
 
   -- If the detected statement contains only comment lines, nothing to execute
-  if not has_sql_content(buf_lines, stmt_start, stmt_end) then
+  if not has_sql_content(buf_lines, stmt_start, stmt_end, blanked_lines) then
     return nil, nil, stmt_start, stmt_end
   end
 
@@ -472,8 +484,7 @@ function M.find_stmt_lines(buf_lines, start_line, end_line, dialect)
   for i = start_line, end_line do
     range[#range + 1] = buf_lines[i] or ""
   end
-  local blanked = vim.split(
-    lex.blank_regions(table.concat(range, "\n")), "\n", { plain = true })
+  local blanked = blanked_lines_of(range)
 
   local stmt_lines = {}
   local current_stmt = nil
