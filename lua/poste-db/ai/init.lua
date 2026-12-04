@@ -236,8 +236,12 @@ function M.ask_node(node)
   if not ensure_available() then return end
   if not node then return end
   local meta = node.meta or {}
-  local conn = meta.connection
+  local conn = meta.connection or (node.node_type == "connection" and node.name)
   local db = meta.database
+  if node.node_type == "table" and not db then
+    local config = require("poste-db.connections").get_connection_config(conn)
+    if config then db = config.database or config.path end
+  end
   local mention = nil
   if node.node_type == "table" and conn and db then
     mention = conn .. "/" .. db .. "/" .. node.name
@@ -245,8 +249,8 @@ function M.ask_node(node)
     mention = conn .. "/" .. node.name
   elseif node.node_type == "schema" and conn and db then
     mention = conn .. "/" .. db
-  elseif node.node_type == "connection" and conn and (db or meta.database) then
-    mention = conn .. "/" .. (db or meta.database)
+  elseif node.node_type == "connection" and conn and db then
+    mention = conn .. "/" .. db
   end
   if not mention then
     vim.notify("put the cursor on a table or database node to ask the AI",

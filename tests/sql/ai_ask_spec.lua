@@ -138,6 +138,38 @@ describe("poste-db.ai ask entry points", function()
       window.close()
     end)
 
+    it("uses the connection node's own name and database", function()
+      if not ai.available() then
+        pending("poste-ai.nvim not on rtp")
+        return
+      end
+      ai.ask_node({
+        node_type = "connection",
+        name = "my-blog",
+        meta = { dialect = "postgres", database = "blog" },
+      })
+      local window = require("poste-ai.chat.window")
+      assert.truthy(window.input_text():find("@my%-blog/blog "))
+      window.close()
+    end)
+
+    it("uses the connection database for a sqlite table without meta.database", function()
+      if not ai.available() then
+        pending("poste-ai.nvim not on rtp")
+        return
+      end
+      local connections = require("poste-db.connections")
+      local saved_get = connections.get_connection_config
+      connections.get_connection_config = function(name)
+        return name == "local" and { dialect = "sqlite", database = "file:app.db" } or nil
+      end
+      ai.ask_node({ node_type = "table", name = "users", meta = { connection = "local" } })
+      connections.get_connection_config = saved_get
+      local window = require("poste-ai.chat.window")
+      assert.truthy(window.input_text():find("@local/file:app.db/users "))
+      window.close()
+    end)
+
     it("notifies on non-mentionable nodes without opening the chat", function()
       local window = require("poste-ai.chat.window")
       window.close()
