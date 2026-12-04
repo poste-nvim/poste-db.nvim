@@ -711,6 +711,21 @@ section-handling change is complete. (Matching `^%-%-` on an *already trimmed*
 line for "is this a comment line, skip it" is fine — the BOM lives at the
 start of an untrimmed line; the trap is the marker/prefix test on raw input.)
 
+## 36. A history view restores the tab, not the request-scoped dataset
+
+`buffer.init.apply_tab_state` restored `state.cell` on every history/tab
+switch but wrote `state.last_dataset` only when `tab.data` existed. Switching
+from a resultset to an empty/error entry left the previous request's rows in
+`last_dataset`, so the AI "ask about this result" action sent data from a
+request the user had navigated away from. `blank_dataset_panel` had the same
+omission.
+
+**Rule**: a view switch must restore *every* request-scoped value the view
+owns, including nil. When a branch is "keep the old value if the new one is
+absent", check whether absence is the answer (a blank/error view means "no
+last dataset") rather than a fallback. Add one spec per transition shape:
+resultset → resultset, resultset → empty, last entry deleted.
+
 ---
 
 *Latest: 2026-11-27 COLLATE operator + DUAL fixes (#33 parser recovery shapes,

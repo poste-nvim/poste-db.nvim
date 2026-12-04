@@ -326,6 +326,17 @@ describe("dataset history sidebar keymaps", function()
     assert.is_nil(sql_state.last_dataset)
   end)
 
+  it("keeps the visible entry's last_dataset when an older entry is deleted", function()
+    make_env()
+    add_entry("old query")
+    local visible = add_entry("visible query")
+    visible.tabs[1].data = { type = "resultset", results = { { rows = { { 7 } } } } }
+    buffer_mod.switch_history_entry(2)
+
+    buffer_mod.delete_history_entry(1)
+    assert.same(visible.tabs[1].data, sql_state.last_dataset)
+  end)
+
   it("<CR> activates the entry under the cursor (newest-first display)", function()
     make_env()
     local e1 = add_entry("get users")
