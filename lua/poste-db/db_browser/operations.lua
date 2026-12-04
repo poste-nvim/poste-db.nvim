@@ -375,15 +375,8 @@ function M.edit_conn(node, context)
   vim.cmd("edit " .. vim.fn.fnameescape(config_path))
 
   -- Jump to the connection entry (TOML [section] header)
-  local search_target = '[' .. conn_name .. ']'
   local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-  local found_line = nil
-  for i, line in ipairs(lines) do
-    if line:find(search_target, 1, true) then
-      found_line = i
-      break
-    end
-  end
+  local found_line = require("poste-db.nav.handlers").find_connection_target_line(lines, conn_name)
   if found_line then
     vim.api.nvim_win_set_cursor(0, { found_line, 0 })
   else

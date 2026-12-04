@@ -336,15 +336,22 @@ local function start_batch_drop(items, conn_label, search_dir, context)
     next_refresh()
   end
 
+  local settled = false
+  local function settle()
+    if settled then return end
+    settled = true
+    if progress_dlg and progress_dlg.win and vim.api.nvim_win_is_valid(progress_dlg.win) then
+      progress_dlg:close()
+    end
+    refresh_all_parents()
+  end
+
   local function process_next(idx)
     if cancelled then
-      if progress_dlg and progress_dlg.win and vim.api.nvim_win_is_valid(progress_dlg.win) then
-        progress_dlg:close()
-      end
       -- The batch already dropped some tables before `q`: refresh their
       -- parents anyway, or the tree keeps showing tables that are gone (the
       -- success path below is the only other caller).
-      refresh_all_parents()
+      settle()
       return
     end
     if idx > total then
@@ -352,6 +359,7 @@ local function start_batch_drop(items, conn_label, search_dir, context)
         progress_dlg:close()
       end
       show_summary()
+      settled = true
       refresh_all_parents()
       if completed > 0 then util.invalidate_completion_cache(conn_label) end
       return
@@ -380,7 +388,10 @@ local function start_batch_drop(items, conn_label, search_dir, context)
     }, {
       on_response = function(resp)
         vim.schedule(function()
-          if cancelled then return end
+          if cancelled then
+            settle()
+            return
+          end
           if resp.has_error then
             results[it.label] = { status = "error" }
             -- The progress dialog's "Press [q] to see errors" promises the
@@ -398,7 +409,10 @@ local function start_batch_drop(items, conn_label, search_dir, context)
       end,
       on_error = function(message)
         vim.schedule(function()
-          if cancelled then return end
+          if cancelled then
+            settle()
+            return
+          end
           results[it.label] = { status = "error" }
           errors[it.label] = message
           failed = failed + 1

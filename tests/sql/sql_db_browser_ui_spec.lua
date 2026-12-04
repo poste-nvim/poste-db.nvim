@@ -145,7 +145,9 @@ end)
 
 describe("db_browser drop failures quote the server", function()
   local exec_run_real = require("poste-db.exec_run")
-  local node, context, dispatch, notices, notify_saved, browser_buf
+  local async_real = require("poste-db.db_browser.async")
+  local fetch_children_real = async_real.fetch_children
+  local node, context, dispatch, notices, notify_saved, browser_buf, refresh_calls
 
   local function float_lines()
     local out = {}
@@ -165,6 +167,7 @@ describe("db_browser drop failures quote the server", function()
   end
 
   before_each(function()
+    refresh_calls = 0
     dispatch, notices = {}, {}
     notify_saved = vim.notify
     vim.notify = function(msg, level) notices[#notices + 1] = { msg = msg, level = level } end
@@ -187,6 +190,10 @@ describe("db_browser drop failures quote the server", function()
         return 1
       end,
     }, { __index = exec_run_real })
+    async_real.fetch_children = function(_, callback)
+      refresh_calls = refresh_calls + 1
+      callback()
+    end
   end)
 
   after_each(function()
@@ -197,6 +204,7 @@ describe("db_browser drop failures quote the server", function()
     end
     package.loaded["poste-db.connections"] = saved.connections
     package.loaded["poste-db.exec_run"] = saved.exec_run
+    async_real.fetch_children = fetch_children_real
   end)
 
   it("a refused single DROP TABLE says why", function()
@@ -224,6 +232,18 @@ describe("db_browser drop failures quote the server", function()
       return false
     end, 10)
     assert.is_true(seen, "the dialog promises 'Press [q] to see errors'")
+  end)
+
+  it("refreshes parents when q cancels an in-flight batch drop", function()
+    local parent = { node_type = "database", name = "blog" }
+    node.parent = parent
+    ops_drop.batch_drop_tables({ [node] = true }, context)
+    assert.is_true(fire_buffer_map(vim.api.nvim_get_current_buf(), "y"))
+    assert.is_true(vim.wait(2000, function() return #dispatch > 0 end, 10))
+
+    assert.is_true(fire_buffer_map(vim.api.nvim_get_current_buf(), "q"))
+    dispatch[1].on_response({ has_error = false })
+    assert.is_true(vim.wait(2000, function() return refresh_calls > 0 end, 10))
   end)
 end)
 
