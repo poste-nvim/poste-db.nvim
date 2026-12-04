@@ -26,6 +26,22 @@ package.loaded["poste-db.db_browser.tree"] = {
   end,
 }
 package.loaded["poste-db.async"] = { run = function() return nil end }
+local saved_connections = package.loaded["poste-db.connections"]
+local fake_env = {}
+package.loaded["poste-db.connections"] = {
+  get_env_vars = function() return fake_env end,
+  apply_env = function(conn, vars)
+    local out = {}
+    for key, value in pairs(conn) do
+      if type(value) == "string" then
+        out[key] = value:gsub("{{(.-)}}", function(name) return vars[name] or "" end)
+      else
+        out[key] = value
+      end
+    end
+    return out
+  end,
+}
 
 package.loaded["poste-db.db_browser.async"] = nil
 local browser_async = require("poste-db.db_browser.async")
@@ -38,6 +54,7 @@ end
 describe("db_browser load_connections", function()
   before_each(function()
     fake_toml = {}
+    fake_env = {}
   end)
 
   it("lists connections in a stable, sorted order", function()
@@ -106,6 +123,16 @@ describe("db_browser load_connections", function()
     assert.equals("mysql", dialect)
     package.loaded["poste-db.db_browser.tree"].make_connection_node = saved_make
   end)
+
+  it("resolves env-var dialects like the connection picker", function()
+    fake_env.DB_DIALECT = "postgres"
+    fake_toml = { app = { dialect = "{{DB_DIALECT}}" } }
+    local nodes
+    browser_async.load_connections(function(result) nodes = result end, "/fake/dir")
+    flush()
+    assert.same(1, #nodes)
+    assert.equals("app", nodes[1].name)
+  end)
 end)
 
 -- Restored at file scope, not after_each: load_connections re-resolves its
@@ -116,3 +143,4 @@ package.loaded["poste-db.toml"] = saved_toml
 package.loaded["poste-db.state"] = saved_state
 package.loaded["poste-db.db_browser.tree"] = saved_tree
 package.loaded["poste-db.async"] = saved_async
+package.loaded["poste-db.connections"] = saved_connections

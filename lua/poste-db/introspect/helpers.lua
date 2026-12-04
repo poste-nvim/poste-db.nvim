@@ -63,11 +63,15 @@ function M.build_table_lines(items)
 end
 
 function M.build_column_info_lines(table_name, col)
+  local default = "(null)"
+  if col.default ~= nil and col.default ~= vim.NIL then
+    default = tostring(col.default)
+  end
   local lines = {
     "  Table:    " .. table_name,
     "  Type:     " .. tostring(col.type or ""),
     "  Nullable: " .. tostring(col.nullable == true and "YES" or (col.nullable == false and "NO" or "?")),
-    "  Default:  " .. (col.default ~= vim.NIL and col.default or "(null)"),
+    "  Default:  " .. default,
   }
   if col.extra and col.extra ~= "" and col.extra ~= vim.NIL then
     lines[#lines + 1] = "  Extra:    " .. tostring(col.extra)

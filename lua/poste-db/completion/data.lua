@@ -634,8 +634,15 @@ function M.ensure_conn_names(callback)
       local toml = require("poste-db.toml")
       local parsed, _ = toml.parse_file(config_path)
       if parsed then
-        for name, _ in pairs(parsed) do
-          table.insert(names, name)
+        local connections = require("poste-db.connections")
+        local vars = connections.get_env_vars(M.search_dir())
+        for name, entry in pairs(parsed) do
+          if type(entry) == "table" then
+            local conn = connections.apply_env(entry, vars)
+            if const.is_sql_dialect(const.normalize_dialect(conn.dialect)) then
+              table.insert(names, name)
+            end
+          end
         end
         table.sort(names)
         conn_names_cache = names

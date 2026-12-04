@@ -126,6 +126,8 @@ describe("completion connection names", function()
         local p = dir .. "/connections.toml"
         return vim.fn.filereadable(p) == 1 and p or nil
       end,
+      get_env_vars = function() return {} end,
+      apply_env = function(conn) return conn end,
     }
     package.loaded["poste-db.toml"] = {
       parse_file = function(path)
@@ -162,5 +164,17 @@ describe("completion connection names", function()
     assert.same({ "alpha" }, collect())
     assert.same({ "alpha" }, collect())
     assert.equals(1, parse_calls, "the same path + mtime is a cache hit")
+  end)
+
+  it("offers only SQL connection sections", function()
+    write_config("[alpha]\ndialect = \"postgres\"\n", 1700000000)
+    package.loaded["poste-db.toml"].parse_file = function()
+      return {
+        version = 2,
+        alpha = { dialect = "postgres" },
+        cache = { dialect = "redis" },
+      }
+    end
+    assert.same({ "alpha" }, collect())
   end)
 end)

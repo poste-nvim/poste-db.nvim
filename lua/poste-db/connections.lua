@@ -246,6 +246,8 @@ local function apply_env(conn, vars)
   return resolved
 end
 
+M.apply_env = apply_env
+
 --- Percent-encode a component for URL building.
 --- Encodes every byte outside the RFC 3986 unreserved set.
 --- @param s any

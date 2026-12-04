@@ -103,4 +103,12 @@ describe("introspect helpers", function()
       "  Comment:  'display name'",
     }, lines)
   end)
+
+  it("build_column_info_lines keeps a false default", function()
+    local lines = helpers.build_column_info_lines("flags", {
+      type = "bool",
+      default = false,
+    })
+    assert.equals("  Default:  false", lines[4])
+  end)
 end)

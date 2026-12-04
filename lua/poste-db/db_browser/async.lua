@@ -481,6 +481,7 @@ end
 function M.load_connections(callback, search_dir)
   log.info("DB Browser load_connections: search_dir=" .. search_dir)
 
+  local connections = require("poste-db.connections")
   local config_path = util.find_file_upwards("connections.toml", search_dir)
 
   vim.schedule(function()
@@ -495,12 +496,14 @@ function M.load_connections(callback, search_dir)
         local names = {}
         for name in pairs(parsed) do names[#names + 1] = name end
         table.sort(names)
+        local vars = connections.get_env_vars(search_dir)
         for _, name in ipairs(names) do
           local conn = parsed[name]
           -- Only [section] tables are connections: a top-level scalar
           -- (`version = 2`) in a shared connections.toml would otherwise be
           -- indexed as `conn.dialect` and crash the browser before it draws.
           if type(conn) ~= "table" then goto continue end
+          conn = connections.apply_env(conn, vars)
           -- Aliases (`postgresql`, `mariadb`) pass is_sql_dialect but decide
           -- branches below (postgres gets schema nodes, others list tables);
           -- store the base dialect so those checks see what the server is.
