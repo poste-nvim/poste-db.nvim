@@ -262,6 +262,29 @@ describe("dml_guard scan_text", function()
     assert.equals(1, #guard.scan_text("WITH x AS (SELECT id FROM old) DELETE FROM users;"))
   end)
 
+  it("flags an unfiltered data-modifying CTE exactly once", function()
+    -- the outer SELECT said nothing about the DELETE inside the CTE body;
+    -- the wipe ran unconfirmed on postgres
+    local hits = guard.scan_text("WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d;")
+    assert.equals(1, #hits)
+    assert.equals("delete", hits[1].kind)
+    assert.matches("DELETE FROM t", hits[1].snippet)
+    assert.equals(1, #guard.scan_text("WITH x AS (UPDATE t SET a=1 RETURNING *) SELECT * FROM x;"))
+    -- a filtered CTE body stays quiet
+    assert.equals(0, #guard.scan_text("WITH d AS (DELETE FROM t WHERE id=1 RETURNING *) SELECT * FROM d;"))
+  end)
+
+  it("unions the regex readings into TS hits, not only when TS found nothing", function()
+    -- the TS parse reads one quote-escape dialect: the mysql-escaped literal
+    -- parks the DELETE in a phantom literal, and the old zero-hits-only
+    -- fallback asked about the UPDATE while the wipe rode along
+    local hits = guard.scan_text("UPDATE u SET a=1; SELECT 'it\\'s'; DELETE FROM t;")
+    local kinds = {}
+    for _, h in ipairs(hits) do kinds[h.kind] = true end
+    assert.is_true(kinds.update)
+    assert.is_true(kinds.delete)
+  end)
+
   it("returns {} for empty input", function()
     assert.same({}, guard.scan_text(""))
     assert.same({}, guard.scan_text(nil))

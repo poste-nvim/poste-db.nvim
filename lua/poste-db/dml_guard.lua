@@ -47,6 +47,17 @@ end
 --- @return string|nil "delete"|"update" when unfiltered; nil otherwise
 function M.missing_where(node)
   if not node then return nil end
+  -- A statement whose risk lives in a CTE body answers nil here: the
+  -- collector descends into that body and classifies IT, so the hit's
+  -- snippet names the DELETE/UPDATE itself (one statement, one question —
+  -- the outer WITH text would not dedup against regex_scan's body hit).
+  for _, c in ipairs(node.children or {}) do
+    if c.type == "cte" then
+      for _, cc in ipairs(c.children or {}) do
+        if cc.type == "statement" and M.missing_where(cc) then return nil end
+      end
+    end
+  end
   local found_delete = false
   local delete_filtered = false
   for _, c in ipairs(node.children or {}) do
@@ -76,6 +87,16 @@ local function container_tsnodes(root)
     local t = node:type()
     if t == "statement" then
       containers[#containers + 1] = node
+      -- A data-modifying CTE nests its own statement; collect it too so the
+      -- hit's snippet names the DELETE/UPDATE itself (the outer WITH text
+      -- would not dedup against regex_scan's CTE-body hit).
+      for c in node:iter_children() do
+        if c:type() == "cte" then
+          for cc in c:iter_children() do
+            if cc:type() == "statement" then visit(cc) end
+          end
+        end
+      end
       return
     end
     for c in node:iter_children() do visit(c) end
@@ -92,7 +113,10 @@ end
 --- @param node TSNode
 --- @param depth number current depth, 0 for the root
 --- @return table { type, children }
-local PLAIN_MAX_DEPTH = 2
+--- Depth 4: a data-modifying CTE nests statement > cte > statement > from >
+--- where — the classifier must see the inner statement's WHERE, not just its
+--- type names. The bound still refuses to materialize VALUES lists.
+local PLAIN_MAX_DEPTH = 4
 local function to_plain(node, depth)
   depth = depth or 0
   local plain = { type = node:type(), children = {} }
@@ -327,7 +351,10 @@ M.split_readings = split_readings
 
 --- Regex fallback for `scan_text`: split on `;`, flag DELETE/UPDATE chunks
 --- without a top-level WHERE. Parens are dropped before scanning so a WHERE
---- inside a subquery does not count as the statement's filter.
+--- inside a subquery does not count as the statement's filter — but a
+--- data-modifying CTE's body IS a statement the batch runs, so each
+--- parenthesized body that opens with DELETE/UPDATE (after an optional WITH
+--- naming chain) is scanned on its own before it goes.
 ---
 --- This runs when tree-sitter is unavailable AND whenever the tree-sitter
 --- pass found no risky statement (scan_text falls back to it on zero hits),
@@ -346,6 +373,18 @@ function M.regex_scan(sql)
     for _, chunk in ipairs(chunks) do
       local stmt = (chunk:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
       if stmt ~= "" then
+        for body in stmt:gmatch("%b()") do
+          local inner = body:sub(2, -2):gsub("^%s+", "")
+          local inner_shell = (inner:gsub("%b()", " "):gsub("%s+", " "))
+          local inner_kind = dml_verb(inner_shell)
+          if inner_kind and not inner_shell:upper():find("%sWHERE%s") then
+            local key = inner_kind .. "\0" .. inner
+            if not seen[key] then
+              seen[key] = true
+              hits[#hits + 1] = { kind = inner_kind, snippet = inner }
+            end
+          end
+        end
         local shell = (stmt:gsub("%b()", " "):gsub("%s+", " "))
         local kind = dml_verb(shell)
         if kind and not shell:upper():find("%sWHERE%s") then
@@ -362,13 +401,39 @@ function M.regex_scan(sql)
 end
 
 --- Scan SQL text for DELETE/UPDATE statements that lack a WHERE clause.
---- Uses tree-sitter when available; falls back to `regex_scan`. The result is
---- a list of { kind, snippet } used by the execution confirm gate.
+--- Tree-sitter when available, UNIONED with `regex_scan` — not "TS, else
+--- regex": the TS parse reads one quote-escape dialect, so a MySQL-escaped
+--- literal can park a DELETE inside a phantom literal the regex readings
+--- expose. A confirm gate over-flags, never under. Deduped on kind +
+--- whitespace-normalized snippet so one statement both passes flag asks once.
 --- @param sql string
 --- @return table[]
 function M.scan_text(sql)
   if not sql or #sql == 0 then return {} end
   local hits = {}
+  local seen = {}
+  -- The TS snippet is ellipsized for the dialog; the regex snippet is the
+  -- whole statement. When one is a prefix of the other they name the same
+  -- statement — exact-key dedup alone asked twice (the count then read "2
+  -- statement(s)" for one DELETE).
+  local function same_statement(a, b)
+    if a == b then return true end
+    local short, long = a, b
+    if #short > #long then short, long = long, short end
+    if #short < 8 then return false end
+    return long:sub(1, #short) == short
+  end
+  local function add(hit)
+    -- Trim both ends too: the TS snippet keeps the statement's trailing `;`
+    -- while regex_scan's chunk split drops it — one statement, one question.
+    local normalized = (hit.snippet or ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""):gsub(";+$", "")
+    for _, prev in ipairs(seen[hit.kind] or {}) do
+      if same_statement(prev, normalized) then return end
+    end
+    seen[hit.kind] = seen[hit.kind] or {}
+    table.insert(seen[hit.kind], normalized)
+    hits[#hits + 1] = hit
+  end
   local buf = vim.api.nvim_create_buf(false, true)
   pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, vim.split(sql, "\n", { plain = true }))
   local parser = get_parser(buf)
@@ -378,16 +443,18 @@ function M.scan_text(sql)
       for _, stmt in ipairs(container_tsnodes(trees[1]:root())) do
         local kind = M.missing_where(to_plain(stmt))
         if kind then
-          hits[#hits + 1] = {
+          add({
             kind = kind,
             snippet = M.snippet(vim.treesitter.get_node_text(stmt, buf)),
-          }
+          })
         end
       end
     end
   end
   vim.api.nvim_buf_delete(buf, { force = true })
-  if #hits == 0 then return M.regex_scan(sql) end
+  for _, hit in ipairs(M.regex_scan(sql)) do
+    add(hit)
+  end
   return hits
 end
 
