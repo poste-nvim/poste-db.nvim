@@ -22,7 +22,10 @@ local DSN_KEYS = {
 
 -- The authority of `scheme://userinfo@host` runs to the first '?', '#' or
 -- space, so a password that contains '/' is still covered while a path such as
--- `/db?user=a@b` cannot be mistaken for credentials.
+-- `/db?user=a@b` cannot be mistaken for credentials. A RAW (unencoded) '?' or
+-- '#' inside the password ends that scan early; when the region then has no
+-- '@', the search extends to the first '/' (the path start) — an authority
+-- without userinfo never contains '@', so the extension cannot invent one.
 local function redact_authority(s)
   if not s:find("://", 1, true) then return s end
   local out, cursor = {}, 1
@@ -32,6 +35,14 @@ local function redact_authority(s)
     local stop = pos + 3
     while stop <= #s and not s:sub(stop, stop):find("[?#%s]") do stop = stop + 1 end
     local region = s:sub(pos + 3, stop - 1)
+    -- Only when the scan actually stopped at a '?'/'#' INSIDE the authority
+    -- (no '/' yet): a stop at the path start must not extend, or a query
+    -- like `?user=a@b` reads as credentials.
+    local stopped_early = stop <= #s and s:sub(stop, stop):find("[?#]") ~= nil
+    if stopped_early and not region:find("/", 1, true) and not region:find("@", 1, true) then
+      while stop <= #s and not s:sub(stop, stop):find("[/%s]") do stop = stop + 1 end
+      region = s:sub(pos + 3, stop - 1)
+    end
     local after_at = region:match("^.*@()")
     if after_at and pos > 1 and s:sub(pos - 1, pos - 1):match("[%w%+%.%-]") then
       local userinfo = region:sub(1, after_at - 2)
@@ -48,6 +59,14 @@ end
 
 local function redact_secret_params(s)
   if not s:find("=", 1, true) then return s end
+  -- ODBC/libpq keyword values may be quoted (`Password="hunter2";`). After a
+  -- ';' delimiter a quoted value is still a DSN value, not SQL — redact it
+  -- before the generic pass, whose quote-skip protects `SET password='…'`
+  -- statement text (space-delimited) and must stay.
+  s = s:gsub("(;%s*)([%w_%-%.]+)(%s*=%s*)([\"'])[^\"']-%4", function(delim, key, eq, quote)
+    if DSN_KEYS[key:lower()] then return delim .. key .. eq .. quote .. "***" .. quote end
+    return nil
+  end)
   local function keep(delim, key, eq, val)
     local name = key:lower():gsub("^%-+", "")
     -- A quoted literal is SQL, never a DSN value.

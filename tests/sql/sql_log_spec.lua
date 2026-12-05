@@ -135,6 +135,24 @@ describe("log.redact_url", function()
     assert.equals("password=***", log.redact_url("password=hunter2"))
   end)
 
+  it("redacts a quoted ODBC keyword value after a semicolon", function()
+    -- the quote-skip protects SQL statement text, but `;Password="…"` is a
+    -- DSN value, not SQL — it leaked verbatim into the journal
+    assert.equals('Server=host;Password="***";Database=db',
+      log.redact_url('Server=host;Password="hunter2";Database=db'))
+    assert.equals("Server=host;Pwd='***';Database=db",
+      log.redact_url("Server=host;Pwd='hunter2';Database=db"))
+  end)
+
+  it("redacts a raw ? or # inside a URL password", function()
+    -- an unencoded '?'/'#' ended the authority scan before the '@', so the
+    -- whole userinfo survived; the path-start extension finds it
+    assert.equals("postgres://u:***@h/db", log.redact_url("postgres://u:pa?ss@h/db"))
+    assert.equals("postgres://u:***@h/db", log.redact_url("postgres://u:pa#ss@h/db"))
+    -- a path that merely looks like userinfo stays untouched
+    assert.equals("https://h/db?user=a@b", log.redact_url("https://h/db?user=a@b"))
+  end)
+
   it("leaves SQL and non-credential URLs intact", function()
     assert.equals([[UPDATE t SET password='hunter2' WHERE id=1]],
       log.redact_url([[UPDATE t SET password='hunter2' WHERE id=1]]))
@@ -162,5 +180,20 @@ describe("log.redact_url", function()
     local line = vim.fn.readfile(path)[1]
     assert.is_nil(line:find("hunter2", 1, true))
     assert.matches("password=%*%*%*", line)
+  end)
+
+  it("keeps a DSN the driver echoed into the error out of the journal file", function()
+    -- the connection field was redacted but error_msg passed through raw;
+    -- driver errors routinely quote the full DSN back
+    local path = vim.fn.tempname() .. ".jsonl"
+    sql_log.set_log_path(path)
+    sql_log.record({
+      source = "exec",
+      connection = "postgres://u:hunter2@h/db",
+      status = "error",
+      error_msg = "connection refused for postgres://u:hunter2@h/db",
+    })
+    local line = vim.fn.readfile(path)[1]
+    assert.is_nil(line:find("hunter2", 1, true))
   end)
 end)

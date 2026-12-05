@@ -40,10 +40,11 @@ local MAX_SQL_LEN = 2000
 
 
 --- Where the journal lives. The one place that knows: the writer
---- (`M.append`), `M.clear` and the `<leader>l` viewer all read the journal
---- through here, so the viewer honors `set_log_path` too (it used to build
---- the same `stdpath("data").."/poste/sql_log.jsonl"` string itself and read
---- the real journal even when a spec had redirected the writer).
+--- (`M.record`), `log_viewer.clear_logs` and the `<leader>l` viewer all read
+--- the journal through here, so the viewer honors `set_log_path` too (it
+--- used to build the same `stdpath("data").."/poste/sql_log.jsonl"` string
+--- itself and read the real journal even when a spec had redirected the
+--- writer).
 function M.path()
   if SQL_LOG_PATH then return SQL_LOG_PATH end
   SQL_LOG_PATH = vim.fn.stdpath("data") .. "/poste/sql_log.jsonl"
@@ -96,7 +97,10 @@ function M.record(entry)
   -- multibyte character in half and the journal line ends in invalid UTF-8
   -- (the viewer then renders a broken glyph at every truncated entry).
   if type(entry.error_msg) == "string" then
-    entry.error_msg = util.utf8_safe_cut(entry.error_msg, MAX_ERROR_LEN)
+    -- Driver errors echo the DSN verbatim ("connection refused for
+    -- postgres://u:pw@h/db") — the journal must not persist the password
+    -- the connection field already redacts.
+    entry.error_msg = util.utf8_safe_cut(log.redact_url(entry.error_msg), MAX_ERROR_LEN)
   end
   if type(entry.sql) == "string" then
     entry.sql = util.utf8_safe_cut(entry.sql, MAX_SQL_LEN)
@@ -109,6 +113,13 @@ function M.record(entry)
 
   local path = M.path()
   local ok_w = pcall(function()
+    -- The journal carries statement text: create it 0600, the same armor
+    -- state.log puts on its file (io.open alone uses umask-default perms).
+    local uv = vim.uv or vim.loop
+    if uv and vim.fn.filereadable(path) == 0 then
+      local fd = uv.fs_open(path, "a", const.FILE_MODE_0600)
+      if fd then uv.fs_close(fd) end
+    end
     local f = io.open(path, "a")
     if f then
       f:write(line, "\n")
