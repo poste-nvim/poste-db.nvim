@@ -299,7 +299,8 @@ describe("editor column schema scoping", function()
       -- the enum query reads INFORMATION_SCHEMA.COLUMNS too; the PK query
       -- is the one that joins KEY_COLUMN_USAGE
       if query:find("KEY_COLUMN_USAGE", 1, true) then
-        return { has_error = false, body = vim.json.encode({ results = { { rows = { { "id", vim.NIL, 1 } } } } }) }
+        -- mysql PK rows are 4-wide (name, default, EXTRA, IS_PK)
+        return { has_error = false, body = vim.json.encode({ results = { { rows = { { "id", vim.NIL, "", 1 } } } } }) }
       end
       return { has_error = false, body = vim.json.encode({ results = { { rows = { { "status", "enum('a''b','c')" } } } } }) }
     end)
