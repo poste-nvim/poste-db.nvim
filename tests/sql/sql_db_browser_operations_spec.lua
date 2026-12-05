@@ -199,7 +199,7 @@ describe("db_browser operations build_alter_column_sql (dialect spellings)", fun
     -- a backslash before the closing quote escaped it on mysql and the
     -- comment's tail became code; ident.quote_literal doubles backslashes
     -- on the backslash dialects
-    local sql = ops_sql.build_alter_column_sql(
+    local sql = t.build_alter_column_sql(
       { node_type = "table", name = "users", meta = {} },
       { node_type = "column", name = "memo", meta = {} },
       { col_type = "TEXT", nullable = true, comment_val = "x\\'; DROP TABLE audit; --" }, "mysql")
