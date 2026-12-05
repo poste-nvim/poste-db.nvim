@@ -81,7 +81,7 @@ function M.wrap_sql(dialect, stmt)
   -- Scanning both readings everywhere refused a legal single mysql statement
   -- like `SELECT 'it\'s'`: the standard reading parks its closing quote in a
   -- phantom literal and the rest of the statement reads as a second one.
-  local readings = dialect == "clickhouse" and { false, true } or { dialect == "mysql" }
+  local readings = dialect == "clickhouse" and { false, true } or { dialect == "mysql" or false }
   for _, backslash in ipairs(readings) do
     if dml_guard.strip_non_code(inner, backslash):find(";", 1, true) then
     return nil, "EXPLAIN runs a single statement — put the cursor on one statement"

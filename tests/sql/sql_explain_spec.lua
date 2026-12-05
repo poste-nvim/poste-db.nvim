@@ -86,8 +86,8 @@ describe("explain", function()
       assert.truthy(err:find("single statement"))
       -- clickhouse honors both quote styles: either reading seeing a
       -- separator refuses (over-flag, never under)
-      assert.is_nil(explain.wrap_sql("clickhouse", "SELECT 'it\\'s'"))
-      assert.is_nil(explain.wrap_sql("clickhouse", "SELECT 'C:\\path\\'; SELECT 2"))
+      assert.is_nil((explain.wrap_sql("clickhouse", "SELECT 'it\\'s'")))
+      assert.is_nil((explain.wrap_sql("clickhouse", "SELECT 'C:\\path\\'; SELECT 2")))
     end)
 
     it("rejects empty statements", function()
