@@ -150,9 +150,14 @@ describe("parse_value", function()
       assert.equals(1, result.a)
     end)
 
-    it("keeps the NULL and expression sentinels working for a text column", function()
+    it("keeps the explicit NULL and expression sentinels working for a text column", function()
       assert.equals(vim.NIL, editor.parse_value("(NULL)", "42", { ctype = "text" }))
-      assert.equals(vim.NIL, editor.parse_value("NULL", "42", { ctype = "text" }))
+      -- the bare word is DATA on a text column: a varchar whose legitimate
+      -- content is the four characters NULL could never be entered
+      assert.equals("NULL", editor.parse_value("NULL", "42", { ctype = "text" }))
+      assert.equals("null", editor.parse_value("null", "42", { ctype = "text" }))
+      -- on a numeric column it still spells SQL NULL
+      assert.equals(vim.NIL, editor.parse_value("NULL", "42", { ctype = "integer" }))
       assert.equals(vim.NIL, editor.parse_value("", "42", { ctype = "text" }))
       assert.equals("", editor.parse_value("''", "42", { ctype = "text" }))
       assert.equals("__expr:now()",

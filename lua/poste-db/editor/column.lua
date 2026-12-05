@@ -224,8 +224,31 @@ local function parse_mysql_enum_body(body)
         local col_name = tostring(row[1] or "")
         local col_type = tostring(row[2] or "")
         local values = {}
-        for v in col_type:gmatch("'([^']*)'") do
-          table.insert(values, v)
+        -- Doubled-quote aware: enum('a''b','c') holds TWO labels, and the
+        -- flat '([^']*)' pattern split the first into a | b — the picker
+        -- offered values the column cannot hold and hid the real one.
+        local i = 1
+        while true do
+          local start = col_type:find("'", i, true)
+          if not start then break end
+          local buf = {}
+          local j = start + 1
+          while j <= #col_type do
+            local c = col_type:sub(j, j)
+            if c == "'" then
+              if col_type:sub(j + 1, j + 1) == "'" then
+                buf[#buf + 1] = "'"
+                j = j + 1
+              else
+                break
+              end
+            else
+              buf[#buf + 1] = c
+            end
+            j = j + 1
+          end
+          table.insert(values, table.concat(buf))
+          i = j + 1
         end
         if col_name ~= "" and #values > 0 then
           meta[col_name] = values
@@ -343,8 +366,12 @@ function M.ensure_primary_key(tab)
   local enum_query = build_enum_query(dialect, table_name, db)
   if enum_query then
     local enum_body = run_introspection_query(enum_query, connection, database)
-    if enum_body and enum_body.results then
-      enums_meta = parse_enum_results(enum_body, dialect)
+    -- JSON body, like the PK path: exec_run's envelope carries `results`
+    -- only on some shapes, and the enum answer routinely arrived as body
+    -- text only — the picker then had no values for a real enum column.
+    local enum_ok, enum_decoded = pcall(vim.json.decode, (enum_body and enum_body.body) or "{}")
+    if enum_ok and type(enum_decoded) == "table" and enum_decoded.results then
+      enums_meta = parse_enum_results(enum_decoded, dialect)
     end
   end
 

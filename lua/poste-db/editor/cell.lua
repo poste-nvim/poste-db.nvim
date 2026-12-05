@@ -131,7 +131,11 @@ end
 ---   The DML layer has always agreed (`quote_val`'s col_type check).
 function M.parse_value(input, old_val, col_meta)
   if input == "(NULL)" then return vim.NIL end
-  if input == "null" or input == "NULL" then return vim.NIL end
+  -- The bare NULL spellings mean SQL NULL on non-text columns; on a TEXT
+  -- column the four characters are legitimate data (the '' escape exists
+  -- for the empty string, and there was none for this). (NULL) stays the
+  -- explicit escape on every column type.
+  if (input == "null" or input == "NULL") and infers_non_text(col_meta) then return vim.NIL end
   if input == "" then
     return old_val ~= nil and vim.NIL or nil
   end

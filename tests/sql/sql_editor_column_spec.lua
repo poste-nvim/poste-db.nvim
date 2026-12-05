@@ -287,4 +287,25 @@ describe("editor column schema scoping", function()
     } })
     assert.truthy(calls[1]:find("c.TABLE_SCHEMA = 'shop'", 1, true))
   end)
+
+  it("splits enum labels on doubled quotes, not inside them", function()
+    -- enum('a''b','c') holds TWO labels; the flat pattern offered a | b | c
+    local layout = {
+      table_name = "t", dialect = "mysql",
+      columns = { { name = "id", type = "INT" }, { name = "status", type = "enum('a''b','c')" } },
+      _conn_name = "dev",
+    }
+    stub_exec_run(function(query)
+      if query:find("INFORMATION_SCHEMA.COLUMNS", 1, true) then
+        return { has_error = false, body = vim.json.encode({ results = { { rows = { { "id", vim.NIL, 1 } } } } }) }
+      end
+      return { has_error = false, body = vim.json.encode({ results = { { rows = { { "status", "enum('a''b','c')" } } } } }) }
+    end)
+    column.ensure_primary_key({ layout = layout })
+    local status_col
+    for _, c in ipairs(layout.columns) do
+      if c.name == "status" then status_col = c end
+    end
+    assert.same({ "a'b", "c" }, status_col.enum_values)
+  end)
 end)
