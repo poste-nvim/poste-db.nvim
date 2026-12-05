@@ -375,7 +375,7 @@ end
 --- @param max_width number Maximum total table width (0 = unlimited)
 --- @param max_col_width number Per-column cap (0 = unlimited)
 --- @return number[] widths Array of column display widths
-local function calc_column_widths(columns, rows, max_width, max_col_width)
+local function calc_column_widths(columns, rows, max_width, max_col_width, row_num_width)
   local widths = {}
   local min_data_widths = {}
   for i, col in ipairs(columns) do
@@ -416,7 +416,10 @@ local function calc_column_widths(columns, rows, max_width, max_col_width)
 
   if max_width and max_width > 0 then
     local overhead = #widths * 3 + 1
-    local available = max_width - overhead
+    -- The caller prepends a row-number column AFTER this budget is spent;
+    -- reserving its cells here keeps the rendered table (number column
+    -- included) inside max_width instead of silently over by its width + 3.
+    local available = max_width - overhead - ((row_num_width or 0) + 3)
     if available < #widths then
       available = #widths
     end
@@ -430,18 +433,34 @@ local function calc_column_widths(columns, rows, max_width, max_col_width)
       for i = 1, #widths do
         widths[i] = math.max(4, math.floor(widths[i] * scale))
       end
-      for i, col in ipairs(columns) do
-        local name_w = displaywidth(col.name or "")
-        if name_w > widths[i] then
-          widths[i] = name_w
-        end
-      end
+      -- Soft floors, never hard ones: a hard restore per column let every
+      -- floor add width back AFTER the squeeze, so a table of long column
+      -- names blew far past max_width (20 columns with 80-char names
+      -- rendered ~1700 cells wide against a 200 budget). The floors now
+      -- share a bounded slack pool, timestamps first (a truncated
+      -- `2026-12-06 …` loses the information the column exists for; an
+      -- ellipsized header still reads), then whole header names while the
+      -- pool lasts. data_row's ellipsis handles whatever no longer fits.
+      local slack = math.floor(available / 2)
       -- Protect date/time columns from truncation: column name or value
       -- pattern suggests a timestamp — ensure full value fits (capped at 25).
       for i, col in ipairs(columns) do
         local name = (col.name or ""):lower()
         if name:match("date") or name:match("time") or name:match("_at$") or name:match("timestamp") then
-          widths[i] = math.max(widths[i], math.min(min_data_widths[i], 25))
+          local want = math.min(min_data_widths[i], 25)
+          if want > widths[i] and slack > 0 then
+            local grow = math.min(want - widths[i], slack)
+            widths[i] = widths[i] + grow
+            slack = slack - grow
+          end
+        end
+      end
+      for i, col in ipairs(columns) do
+        local name_w = displaywidth(col.name or "")
+        if name_w > widths[i] and slack > 0 then
+          local grow = math.min(name_w - widths[i], slack)
+          widths[i] = widths[i] + grow
+          slack = slack - grow
         end
       end
     end
@@ -721,7 +740,7 @@ function M.plan_resultset_layout(data)
   local total_rows = tonumber(data.total_rows) or #rows
   local row_num_width = math.max(1, math.floor(math.log10(math.max(1, total_rows))) + 1)
 
-  local col_widths = calc_column_widths(columns, rows, 200, C.MAX_COL_WIDTH)
+  local col_widths = calc_column_widths(columns, rows, 200, C.MAX_COL_WIDTH, row_num_width)
   table.insert(col_widths, 1, row_num_width)
 
   local numeric_cols = { false }

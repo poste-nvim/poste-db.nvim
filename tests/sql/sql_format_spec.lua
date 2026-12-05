@@ -361,7 +361,43 @@ describe("format bordered table width stability", function()
       assert.equals(#line, starts[last].ext_end + 3,
         "last column byte end must sit right before the trailing │")
     end
-  end)end)
+  end)
+
+  it("a wide table of long column names stays inside the width budget", function()
+    -- The squeeze used to be undone by unconditional per-column header
+    -- restores: 20 columns with 80-char names rendered ~1700 cells wide
+    -- against the 200 budget. The floors now share a bounded slack pool.
+    local columns, row = {}, {}
+    for i = 1, 20 do
+      columns[i] = { name = string.rep("n", 76) .. string.format("%04d", i) }
+      row[i] = "x"
+    end
+    local layout = sql_format.plan_resultset_layout({
+      type = "resultset", total_rows = 1,
+      results = { { columns = columns, rows = { row } } },
+    })
+    local lines = sql_format.render_page(layout, 1, 1)
+    assert.is_true(width.display_width(lines[1]) <= 320,
+      "border width " .. width.display_width(lines[1]) .. " must stay near the budget")
+  end)
+
+  it("a lone timestamp column still fits its value after a squeeze", function()
+    local columns, row = {}, {}
+    for i = 1, 12 do
+      columns[i] = { name = string.rep("c", 40) .. i }
+      row[i] = "x"
+    end
+    columns[1] = { name = "created_at" }
+    row[1] = "2026-12-06 12:34:56"
+    local layout = sql_format.plan_resultset_layout({
+      type = "resultset", total_rows = 1,
+      results = { { columns = columns, rows = { row } } },
+    })
+    local lines = sql_format.render_page(layout, 1, 1)
+    assert.is_true(lines[4]:find("2026-12-06 12:34:56", 1, true) ~= nil,
+      "the timestamp value must render un-truncated: " .. lines[4])
+  end)
+end)
 
 describe("format credential display", function()
   -- The binary echoes resolved connection URLs (never names), so every
