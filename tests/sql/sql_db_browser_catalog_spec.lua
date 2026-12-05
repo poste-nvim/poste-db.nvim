@@ -117,6 +117,22 @@ describe("db_browser catalog", function()
     end)
   end)
 
+  describe("definition SQL quoting goes through ident", function()
+    it("doubles a single quote in a sqlite literal lookup", function()
+      -- the local esc_quote only doubled single quotes; the shared
+      -- quote_literal knows the dialect's escape rules
+      assert.equals("SELECT sql AS body FROM sqlite_master WHERE type='view' AND name = 'a''b'",
+        catalog.view_definition_sql("sqlite", "a'b"))
+    end)
+
+    it("keeps a dotted object name one identifier", function()
+      -- ident.quote, not quote_ref: `my.view` is ONE mysql view name,
+      -- splitting it into `my`.`view` points at a different object
+      assert.equals("SHOW CREATE VIEW `my.view`",
+        catalog.view_definition_sql("mysql", "my.view"))
+    end)
+  end)
+
   describe("result_to_maps", function()
     it("zips columns onto row values by position", function()
       local maps = catalog.result_to_maps({

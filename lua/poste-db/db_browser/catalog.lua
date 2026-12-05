@@ -8,19 +8,11 @@
 --- Pure SQL builders and row parsers are exported separately so tests can
 --- assert them without a live connection.
 local sql_conn = require("poste-db.db_browser.sql_conn")
+local ident = require("poste-db.ident")
 
 local M = {}
 
 -- ---------------------------------------------------------------- helpers
-
-local function esc_quote(name)
-  -- Escape a value used inside a single-quoted SQL string literal.
-  return "'" .. tostring(name):gsub("'", "''") .. "'"
-end
-
-local function esc_backtick(name)
-  return "`" .. tostring(name):gsub("`", "``") .. "`"
-end
 
 local SYSTEM_NS_SQL = "NOT IN ('pg_catalog', 'information_schema', 'pg_toast')"
 
@@ -120,13 +112,13 @@ end
 function M.routine_def_sql(dialect, name, rtype, schema)
   if dialect == "mysql" or dialect == "mariadb" then
     local kind = (rtype == "PROCEDURE") and "PROCEDURE" or "FUNCTION"
-    return "SHOW CREATE " .. kind .. " " .. esc_backtick(name)
+    return "SHOW CREATE " .. kind .. " " .. ident.quote(name, dialect)
   elseif dialect == "postgres" then
     return "SELECT pg_get_functiondef(p.oid)::text AS def"
       .. " FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
-      .. " WHERE p.proname = " .. esc_quote(name)
+      .. " WHERE p.proname = " .. ident.quote_literal(name, dialect)
       .. (schema and schema ~= ""
-          and " AND n.nspname = " .. esc_quote(schema) or "")
+          and " AND n.nspname = " .. ident.quote_literal(schema, dialect) or "")
       .. " LIMIT 1"
   end
   return nil
@@ -138,20 +130,20 @@ end
 --- the name matched across ALL schemas, public first.
 function M.view_definition_sql(dialect, name, schema)
   if dialect == "mysql" or dialect == "mariadb" then
-    return "SHOW CREATE VIEW " .. esc_backtick(name)
+    return "SHOW CREATE VIEW " .. ident.quote(name, dialect)
   elseif dialect == "postgres" then
     return "SELECT pg_get_viewdef(c.oid, true)::text AS body"
       .. " FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
-      .. " WHERE c.relname = " .. esc_quote(name)
+      .. " WHERE c.relname = " .. ident.quote_literal(name, dialect)
       .. " AND c.relkind IN ('v','m')"
       .. (schema and schema ~= ""
-          and " AND n.nspname = " .. esc_quote(schema) or "")
+          and " AND n.nspname = " .. ident.quote_literal(schema, dialect) or "")
       .. " AND n.nspname " .. SYSTEM_NS_SQL
       .. " ORDER BY CASE WHEN n.nspname = 'public' THEN 0 ELSE 1 END"
       .. " LIMIT 1"
   elseif dialect == "sqlite" then
     return "SELECT sql AS body FROM sqlite_master"
-      .. " WHERE type='view' AND name = " .. esc_quote(name)
+      .. " WHERE type='view' AND name = " .. ident.quote_literal(name, dialect)
   end
   return nil
 end
@@ -263,13 +255,13 @@ end
 ---@return string sql
 function M.compose_trigger_sql(dialect, trig)
   if dialect == "mysql" or dialect == "mariadb" then
-    -- esc_backtick, not bare interpolation: a trigger or table whose name
+    -- ident.quote, not bare interpolation: a trigger or table whose name
     -- contains a backtick (legal when quoted) doubled it on the way into the
     -- catalog and must double it again on the way out — `` `a`b` `` is a
     -- syntax error, `` `a``b` `` is the name.
-    return "CREATE TRIGGER " .. esc_backtick(trig.name) .. " "
+    return "CREATE TRIGGER " .. ident.quote(trig.name, dialect) .. " "
       .. trig.timing .. " " .. trig.event_type
-      .. " ON " .. esc_backtick(trig.table_name) .. " FOR EACH ROW " .. trig.stmt
+      .. " ON " .. ident.quote(trig.table_name, dialect) .. " FOR EACH ROW " .. trig.stmt
   end
   return trig.def
 end
