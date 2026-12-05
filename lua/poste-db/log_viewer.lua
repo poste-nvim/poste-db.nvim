@@ -135,25 +135,16 @@ local function format_time(ts)
 end
 M._format_time = format_time
 
---- Truncate to a display-width budget, marking the cut with an ellipsis.
---- Delegates to width.truncate_ellipsis (the shared wide/combining-aware
---- cutter); this module used to carry its own copy of the same loop.
-local function fit_width(s, max_w)
-  return width.truncate_ellipsis(s, max_w)
-end
-
 local function preview_sql(sql, max_len)
   if not sql or sql == "" then return "" end
-  -- Show only the first line for multi-line SQL
   local first_line = sql:match("^(.-)\n")
   if first_line then
     first_line = first_line:gsub("%s+$", "")
-    if vim.fn.strdisplaywidth(first_line) <= max_len - 1 then
+    if width.display_width(first_line) <= max_len - 1 then
       return first_line .. "…"
     end
   end
-  if vim.fn.strdisplaywidth(sql) <= max_len then return sql end
-  return fit_width(sql, max_len)
+  return util.ellipsize(sql, max_len)
 end
 M._preview_sql = preview_sql
 
@@ -291,7 +282,7 @@ local function compute_table_width()
   for _, entry in ipairs(entries) do
     local db = entry_database(entry) or entry_table(entry) or "?"
     -- display width, not byte length: CJK names count 2 columns per char
-    max_w = math.max(max_w, vim.fn.strdisplaywidth(db))
+    max_w = math.max(max_w, width.display_width(db))
   end
   TBL_W = math.min(math.max(max_w, 4), 25)
 end
@@ -300,8 +291,8 @@ end
 --- for the current render when the caller has no opinion.
 local function pad_table(s, col_width)
   local w = col_width or TBL_W
-  local dw = vim.fn.strdisplaywidth(s)
-  if dw > w then return fit_width(s, w) end
+  local dw = width.display_width(s)
+  if dw > w then return util.ellipsize(s, w) end
   return s .. string.rep(" ", w - dw)
 end
 
@@ -408,10 +399,6 @@ end
 --- @param line_idx number  Buffer line (1-indexed)
 --- @param text string SQL text for this line (without buffer prefix)
 --- @param offset number  Column offset in buffer
-local function highlight_sql_line(buf2, ns2, line_idx, text, offset)  -- luacheck: ignore 431
-  syntax.highlight_line(buf2, ns2, line_idx, text, offset)
-end
-
 local function apply_detail_highlights(line_idx, entry, detail_idx)
   -- Precompute line counts for this entry
   local n_sql = 0
@@ -447,7 +434,7 @@ local function apply_detail_highlights(line_idx, entry, detail_idx)
     })
     -- Full SQL syntax highlighting
     if line_len > 5 then
-      highlight_sql_line(buf, ns, line_idx, line:sub(6), 5)
+      syntax.highlight_line(buf, ns, line_idx, line:sub(6), 5)
     end
   elseif pos <= n_sql + n_err then
     -- Reason line: vertical bar + red fg + < marker. A "partial" entry stores
@@ -499,8 +486,8 @@ local function update_winbar()
   if not win or not vim.api.nvim_win_is_valid(win) then return end
   local total = #entries
   local count = 0
-  for _ in ipairs(entries) do
-    if filter_matches(entries[_]) then count = count + 1 end
+  for _, entry in ipairs(entries) do
+    if filter_matches(entry) then count = count + 1 end
   end
   local parts = { "%#PosteDbDatasetMeta# SQL Log" }
   if filter_text ~= "" then
@@ -701,7 +688,7 @@ local function rerun_lines(entry)
   if type(conn) == "string" and conn ~= "" and not conn:find("://", 1, true) then
     table.insert(lines, "-- @connection " .. conn)
   end
-  for line in (tostring(entry.sql or "") .. "\n"):gmatch("([^\n]*)\n") do
+  for line in util.each_line(entry.sql) do
     table.insert(lines, line)
   end
   return lines
@@ -894,13 +881,6 @@ function M.toggle()
   vim.keymap.set("n", "r", M.re_run, opts)
   vim.keymap.set("n", "y", M.yank_sql, opts)
   vim.keymap.set("n", "C", M.request_clear, opts)
-end
-
---- Test hooks for the display-width helpers. Kept at the bottom of the file:
---- a hook defined before its helper resolves the helper's local name as a
---- nil global (AGENTS.md forward-declaration pitfall).
-function M._fit_width(s, max_w)
-  return fit_width(s, max_w)
 end
 
 --- The load-seam normalizer, for direct hostile-shape specs.
