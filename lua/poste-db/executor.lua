@@ -90,7 +90,13 @@ function M.execute(opts)
       end,
     }, src_buf, database, sql_statements)
     if ok ~= "dispatched" then
-      exec_file_fallback("session " .. ok)
+      -- Only pre-dispatch failures fall back. A sequence that died on send
+      -- #2 already put statement #1 on the wire; re-running the whole blob
+      -- on a fresh connection duplicates whatever ran. The transport error
+      -- was already delivered through on_sql_error.
+      if ok == "start_failed" then
+        exec_file_fallback("session " .. ok)
+      end
     end
   else
     log.info_fmt("SQL run via exec-file: conn=%s db=%s", tostring(conn_url), tostring(database))

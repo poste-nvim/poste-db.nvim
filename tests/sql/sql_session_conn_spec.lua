@@ -165,7 +165,9 @@ describe("poste-db.session_conn", function()
     local errs = {}
     local outcome = session_conn.execute("postgres://h/app", "SELECT 1", {
       on_response = function() error("on_response must not fire") end,
-      on_error = function(msg) errs[#errs + 1] = msg end,
+      -- a send failure may leave the statement executed on the server, so
+      -- it reports through on_sql_error (no executor re-dispatch)
+      on_sql_error = function(msg) errs[#errs + 1] = msg end,
     }, nil, "db1")
     assert.equals("not_running", outcome)
     assert.equals(1, #errs)
@@ -489,7 +491,8 @@ describe("session_conn multi-statement sequence", function()
     local errs, responses = {}, 0
     local session = exec_sequence({ "SELECT 1;", "SELECT 2;", "SELECT 3;" }, {
       on_response = function() responses = responses + 1 end,
-      on_error = function(msg) errs[#errs + 1] = msg end,
+      on_error = function() error("post-dispatch death must not offer a retry") end,
+      on_sql_error = function(msg) errs[#errs + 1] = msg end,
     })
     jobs[session.job_id].opts.on_exit(nil, 1)
     assert.equals(1, #errs, "every parked seq fires; the caller must hear it once")
@@ -508,7 +511,8 @@ describe("session_conn multi-statement sequence", function()
     end
     local errs = {}
     local status = session_conn.execute("postgres://h/app", "SELECT 1;\nSELECT 2;\nSELECT 3;", {
-      on_error = function(msg) errs[#errs + 1] = msg end,
+      on_error = function() error("statement #1 is already on the wire; no retry") end,
+      on_sql_error = function(msg) errs[#errs + 1] = msg end,
     }, nil, "db1", { "SELECT 1;", "SELECT 2;", "SELECT 3;" })
     assert.equals("not_running", status)
     assert.equals(2, #sends, "the statement behind the failed send must not go out")
@@ -696,6 +700,17 @@ describe("session_conn cleanup_buf closes only emptied sessions", function()
     session_conn.cleanup_buf(5)
     session_conn.cleanup_buf(9)
     assert.are.equal(0, vim.tbl_count(session_conn.list()))
+  end)
+
+  it("a buffer-less session survives an unrelated buffer's cleanup", function()
+    -- the AI chat executes without a src_buf: its session has empty bufs
+    -- from birth and used to be closed by ANY buffer unload, dropping its
+    -- SET/temp state and failing in-flight requests
+    session_conn.get("postgres://h/app", nil, "db1")
+    session_conn.get("mysql://h/app", 5, "db2")
+    session_conn.cleanup_buf(5)
+    assert.is_not_nil(session_conn.list()["postgres://h/app\0db1"])
+    assert.is_nil(session_conn.list()["mysql://h/app\0db2"])
   end)
 end)
 

@@ -203,7 +203,11 @@ local function execute_sequence(session, statements, callbacks)
       seq, i, total, tostring(sent)))
     if not ok_send or type(sent) ~= "number" or sent <= 0 then
       session.pending[seq] = nil
-      deliver("error", "SQL session chansend failed")
+      -- The statements before this one are already on the wire and may have
+      -- run — report through on_sql_error so the executor surfaces the
+      -- failure instead of re-running the whole sequence on a fresh
+      -- connection (a second INSERT).
+      deliver("sql_error", "SQL session chansend failed")
       return "not_running"
     end
   end
@@ -293,10 +297,14 @@ end
 
 --- Fail every parked request with the same transport error. Used when the
 --- wire desyncs (unroutable line) and when the process exits.
-local function fail_all_pending(session, message)
+local function fail_all_pending(session, message, as_sql_error)
   for seq, cb in pairs(session.pending) do
     session.pending[seq] = nil
-    if cb.on_error then cb.on_error(message) end
+    if as_sql_error and cb.on_sql_error then
+      cb.on_sql_error(message)
+    elseif cb.on_error then
+      cb.on_error(message)
+    end
   end
 end
 
@@ -376,8 +384,11 @@ end
 
 local function on_session_exit(session, code)
   session.alive = false
-  -- Fail all pending requests
-  fail_all_pending(session, "SQL session exited (code " .. code .. ")")
+  -- Fail all pending requests. on_sql_error, not on_error: the executor
+  -- reads on_error as "nothing was dispatched, retry via exec-file", and a
+  -- session that dies mid-request may already have executed statements —
+  -- re-running them on a fresh connection duplicates writes.
+  fail_all_pending(session, "SQL session exited (code " .. code .. ")", true)
   -- Remove from pool if still referenced
   if pool[session.key] == session then
     pool[session.key] = nil
@@ -527,7 +538,9 @@ function M.execute(conn_url, sql, callbacks, bufnr, database, statements)
   state.log("DEBUG", "SQL session payload: " .. (sql and sql:sub(1, 300):gsub("\n", "\\n") or "nil"))
   if not ok_send or type(sent) ~= "number" or sent <= 0 then
     session.pending[seq] = nil
-    if callbacks.on_error then callbacks.on_error("SQL session chansend failed") end
+    -- Same rule as execute_sequence: the statement may already have run;
+    -- on_sql_error keeps the executor from re-dispatching it.
+    if callbacks.on_sql_error then callbacks.on_sql_error("SQL session chansend failed") end
     return "not_running"
   end
   return "dispatched"
@@ -589,9 +602,15 @@ function M.cleanup_buf(bufnr)
   -- pairs() walk (undefined in Lua for keys other than the current one).
   local emptied = {}
   for key, session in pairs(pool) do
-    session.bufs[bufnr] = nil
-    if not next(session.bufs) then
-      emptied[#emptied + 1] = key
+    -- Only sessions this buffer actually used. A buffer-less session (the
+    -- AI chat executes without a src_buf) has empty bufs from birth and
+    -- used to die on ANY buffer's unload, dropping its SET/temp state and
+    -- failing in-flight requests.
+    if session.bufs[bufnr] then
+      session.bufs[bufnr] = nil
+      if not next(session.bufs) then
+        emptied[#emptied + 1] = key
+      end
     end
   end
   for _, key in ipairs(emptied) do

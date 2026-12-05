@@ -148,6 +148,22 @@ describe("executor session routing", function()
     assert.equals(1, exec_file_count)
   end)
 
+  it("does not re-run a sequence whose send failed mid-way", function()
+    -- not_running after a partial dispatch: statement #1 is already on the
+    -- wire and may have run. The fallback re-ran the WHOLE blob on a fresh
+    -- connection — a second INSERT. The error arrives via on_sql_error.
+    local executor = fresh_executor()
+    session_result = "not_running"
+    local exec_file_count = 0
+    package.loaded["poste-db.exec_run"].run_async = function() exec_file_count = exec_file_count + 1; return 1 end
+    executor.execute({
+      sql = "SET @a = 1;\nINSERT INTO t VALUES (@a);",
+      conn_url = "mysql://root:pass@localhost:3306/blog",
+      prefer_session = true,
+    })
+    assert.equals(0, exec_file_count)
+  end)
+
   it("calls exec_run directly when prefer_session is false", function()
     local executor = fresh_executor()
     local exec_run_called = false
