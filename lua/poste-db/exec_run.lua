@@ -1,11 +1,14 @@
 --- SQL execution via `poste exec-file`.
 ---
---- The Rust CLI replaced the `run` subcommand with `exec-file` (streaming
---- `progress`/`result`/`summary` events, file-based, no `--stdin`). This
---- module wraps `exec-file` — writing the SQL to a temp file, streaming the
---- events — and reconstructs the legacy single-JSON "response" shape that the
---- rest of the SQL plugin consumes (`resp.body` decodes to
---- `{ type, results, has_error, ... }`).
+--- The Rust CLI replaced the `run` subcommand with `exec-file` (`progress`/
+--- `result`/`summary` NDJSON events, file-based, no `--stdin`). This module
+--- wraps `exec-file` — writing the SQL to a temp file and collecting the
+--- events — and reconstructs the legacy single-JSON "response" shape that
+--- the rest of the SQL plugin consumes (`resp.body` decodes to
+--- `{ type, results, has_error, ... }`). Nothing streams to the user here:
+--- `cli.run_async` buffers stdout, so every event arrives in one batch at
+--- process exit and the response is delivered once, after the summary.
+--- (file_exec is the reader that renders progress live.)
 ---
 --- Depends on the vendored shared infra: `poste-db.cli`, `poste-db.state`.
 
@@ -431,7 +434,6 @@ end
 ---   - mode: "greedy"|"transaction"
 ---   - timeout, max_rows: number|nil
 ---   - on_response: function(resp)
----   - on_progress: function(seq, total)|nil
 ---   - on_error: function(message, stderr)|nil   called when the process itself fails
 --- Logging opts (see journal_base): log=false opts out; log_source/log_extra tag.
 ---
@@ -505,7 +507,6 @@ local function run_async(sql, opts, callbacks)
       for_each_event(data, function(event)
         if event.type == "result" then
           events[#events + 1] = event
-          if callbacks.on_progress then callbacks.on_progress(event.seq, event.total) end
         elseif event.type == "summary" then
           events[#events + 1] = event
           summary_seen = true
