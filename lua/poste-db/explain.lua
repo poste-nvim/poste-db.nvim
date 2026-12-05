@@ -74,15 +74,17 @@ function M.wrap_sql(dialect, stmt)
   -- tail, a PL/pgSQL `$$ … ; … $$` body — and refused a cursor that really
   -- was on a single statement.
   --
-  -- The mask runs under BOTH quote-escape readings: they disagree about
-  -- where a literal ends (postgres closes `'C:\path\'` at the final quote;
-  -- the backslash reading escapes it), and a single reading parks a real
-  -- `;` inside a phantom literal, hiding the statement behind it. A refusal
-  -- gate over-flags, never under — the rule `dml_guard.regex_scan` unions
-  -- its hits by.
-  for _, backslash in ipairs({ false, true }) do
+  -- The mask reads backslashes the way THIS dialect does: mysql treats `\'`
+  -- as an escaped quote; postgres (standard_conforming_strings) and sqlite
+  -- close the literal there. ClickHouse honors BOTH forms (`\'` and `''`),
+  -- so it keeps the both-readings scan — the confirm gates' over-flag rule.
+  -- Scanning both readings everywhere refused a legal single mysql statement
+  -- like `SELECT 'it\'s'`: the standard reading parks its closing quote in a
+  -- phantom literal and the rest of the statement reads as a second one.
+  local readings = dialect == "clickhouse" and { false, true } or { dialect == "mysql" }
+  for _, backslash in ipairs(readings) do
     if dml_guard.strip_non_code(inner, backslash):find(";", 1, true) then
-      return nil, "EXPLAIN runs a single statement — put the cursor on one statement"
+    return nil, "EXPLAIN runs a single statement — put the cursor on one statement"
     end
   end
   return prefix .. inner, nil

@@ -223,6 +223,28 @@ describe("dml_guard strip_non_code", function()
   end)
 end)
 
+describe("dml_guard split_readings", function()
+  it("returns one chunk list per escape reading", function()
+    local readings = guard.split_readings("SELECT 1; SELECT 2")
+    assert.equals(2, #readings)
+    for _, chunks in ipairs(readings) do
+      local nonempty = {}
+      for _, chunk in ipairs(chunks) do
+        if chunk:match("%S") then nonempty[#nonempty + 1] = chunk end
+      end
+      assert.same({ "SELECT 1", " SELECT 2" }, nonempty)
+    end
+  end)
+
+  it("lets each reading expose the statement the other parks in a literal", function()
+    -- standard reading: `'a\'` closes at the final quote, DELETE is a chunk;
+    -- backslash reading: the quote is escaped and the DELETE stays literal.
+    local readings = guard.split_readings("SELECT 'a\\'; DELETE FROM t")
+    assert.truthy(table.concat(readings[1], "\0"):find("DELETE", 1, true))
+    assert.is_nil(table.concat(readings[2], "\0"):find("DELETE", 1, true))
+  end)
+end)
+
 describe("dml_guard scan_text", function()
   it("detects an unfiltered DELETE/UPDATE", function()
     assert.equals(1, #guard.scan_text("DELETE FROM users;"))

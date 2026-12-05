@@ -65,9 +65,9 @@ end
 --- @return boolean
 function M.is_readonly(sql)
   local count = 0
-  for _, backslash in ipairs({ false, true }) do
+  for _, chunks in ipairs(dml_guard.split_readings(sql)) do
     local seen = 0
-    for stmt in (dml_guard.strip_non_code(sql, backslash) .. ";"):gmatch("([^;]*)") do
+    for _, stmt in ipairs(chunks) do
       if stmt:match("%S") then
         seen = seen + 1
         if not statement_is_readonly(stmt) then return false end

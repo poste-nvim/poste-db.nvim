@@ -301,6 +301,30 @@ local function dml_verb(shell)
   return nil
 end
 
+--- Split SQL into statement chunks under BOTH quote-escape readings.
+--- `strip_non_code` blanks literals/comments, so separators inside them are
+--- gone. `gmatch("[^;]*")` yields an empty match after every separator (and
+--- a final one at end-of-input) — callers skip empty chunks, exactly as the
+--- three copies of this loop did before it moved here. The readings disagree
+--- about where a literal ends, so each yields its own chunk list: a write
+--- parked inside one reading's phantom literal is a real chunk in the
+--- other's. Gates that must over-flag (regex_scan, the AI read-only check)
+--- scan every reading; a gate that knows its dialect (explain) picks one.
+--- @param sql string
+--- @return string[][] one chunk list per reading, in scan order
+local function split_readings(sql)
+  local readings = {}
+  for _, backslash in ipairs({ false, true }) do
+    local chunks = {}
+    for chunk in (M.strip_non_code(sql, backslash) .. ";"):gmatch("[^;]*") do
+      chunks[#chunks + 1] = chunk
+    end
+    readings[#readings + 1] = chunks
+  end
+  return readings
+end
+M.split_readings = split_readings
+
 --- Regex fallback for `scan_text`: split on `;`, flag DELETE/UPDATE chunks
 --- without a top-level WHERE. Parens are dropped before scanning so a WHERE
 --- inside a subquery does not count as the statement's filter.
@@ -318,8 +342,8 @@ end
 function M.regex_scan(sql)
   local hits, seen = {}, {}
   if not sql or #sql == 0 then return hits end
-  for _, backslash in ipairs({ false, true }) do
-    for chunk in (M.strip_non_code(sql, backslash) .. ";"):gmatch("[^;]*") do
+  for _, chunks in ipairs(split_readings(sql)) do
+    for _, chunk in ipairs(chunks) do
       local stmt = (chunk:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
       if stmt ~= "" then
         local shell = (stmt:gsub("%b()", " "):gsub("%s+", " "))

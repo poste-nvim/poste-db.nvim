@@ -74,6 +74,22 @@ describe("explain", function()
         explain.wrap_sql("postgres", "SELECT 'C:\\path\\' FROM t"))
     end)
 
+    it("wraps a mysql-legal escaped quote as the single statement it is", function()
+      -- mysql reads `\'` as an escaped quote, so this is ONE select. The
+      -- both-readings scan refused it: the standard reading closes the
+      -- literal at `\'` and reads `s'` as a phantom second statement.
+      assert.equals("EXPLAIN SELECT 'it\\'s'",
+        (explain.wrap_sql("mysql", "SELECT 'it\\'s'")))
+      -- a real break after the escaped-quote literal still refuses
+      local wrapped, err = explain.wrap_sql("mysql", "SELECT 'it\\'s'; SELECT 2")
+      assert.is_nil(wrapped)
+      assert.truthy(err:find("single statement"))
+      -- clickhouse honors both quote styles: either reading seeing a
+      -- separator refuses (over-flag, never under)
+      assert.is_nil(explain.wrap_sql("clickhouse", "SELECT 'it\\'s'"))
+      assert.is_nil(explain.wrap_sql("clickhouse", "SELECT 'C:\\path\\'; SELECT 2"))
+    end)
+
     it("rejects empty statements", function()
       local wrapped, err = explain.wrap_sql("postgres", "   ")
       assert.is_nil(wrapped)
