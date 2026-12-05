@@ -19,7 +19,10 @@ require("poste-db.db_browser.theme").register({
 --- nil/vim.NULL → "(not set)" virtual text
 --- empty string → "''"
 --- bool → ✓/✗
-local function to_display(f)
+--- Shared with forms_advanced: the advanced form handles its extra kinds
+--- (multi_select/list) itself and delegates the scalar rendering here, so
+--- "(not set)"/"''"/✓✗ read identically in both forms.
+function M.scalar_display(f)
   if f.kind == "bool" then
     return f.value and "✓" or "✗"
   end
@@ -28,6 +31,8 @@ local function to_display(f)
   if v == "" then return "''" end
   return tostring(v)
 end
+
+local to_display = M.scalar_display
 
 --- Width the form renders at: the label column plus a fixed value area, or
 --- the title if longer. Also returns the two widths the border art pads with.

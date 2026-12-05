@@ -72,9 +72,6 @@ local function entry_values(entry, sub_fields)
 end
 
 local function to_display(field)
-  if field.kind == "bool" then
-    return field.value and "✓" or "✗"
-  end
   if field.kind == "multi_select" then
     if not field.value or #field.value == 0 then return "[]" end
     return "[" .. table.concat(field.value, " ") .. "]"
@@ -83,10 +80,7 @@ local function to_display(field)
     local count = field.value and #field.value or 0
     return count .. " entr" .. (count == 1 and "y" or "ies")
   end
-  local v = field.value
-  if v == nil or v == vim.NULL or type(v) == "userdata" then return "(not set)" end
-  if v == "" then return "''" end
-  return tostring(v)
+  return require("poste-db.db_browser.forms").scalar_display(field)
 end
 
 --- One sub-field of an entry, shaped like a field so the existing editors (text,
