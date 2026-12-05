@@ -7,6 +7,8 @@ local D = require("poste-db.dataset")
 local config = require("poste-db.config")
 local const = require("poste-db.constants")
 local sql_format = require("poste-db.format")
+local ident = require("poste-db.ident")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -111,7 +113,10 @@ local function export_val(v)
   end
   -- Integral doubles in full decimal form, not tostring's %.14g: the CSV/TSV
   -- cell for an id 123456789012345 used to re-import as 123456789012340.
-  if type(v) == "number" and v == math.floor(v) and math.abs(v) < 2 ^ 53 then
+  -- %.0f is exact for EVERY integral double (2^53 exported as
+  -- 9.007199254741e+15 = …000, off by 8, under the old <2^53 cap) — the same
+  -- rule ident.quote_literal follows.
+  if type(v) == "number" and v == math.floor(v) and not ident.is_non_finite(v) then
     return string.format("%.0f", v)
   end
   return tostring(v)
@@ -138,8 +143,8 @@ local function get_current_data()
     vim.notify("Only resultset data can be exported", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
     return nil
   end
-  local results = body.results
-  if not results or #results == 0 then
+  local results = util.list(body.results)
+  if #results == 0 then
     vim.notify("No result rows to export", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
     return nil
   end
@@ -182,12 +187,16 @@ end
 --- markdown renders <br>, which keeps one row per line while keeping the
 --- content readable.
 local function md_cell(s)
-  return (s:gsub("[\r\n]+", "<br>"):gsub("|", "\\|"))
+  -- Backslashes first: GFM reads `\\` as a literal backslash, so a value
+  -- ending in `\` before a pipe (`a\|b`) left the pipe UNESCAPED after the
+  -- pipe-only escape and split the cell. Doubling is render-neutral for
+  -- every other backslash run.
+  return (s:gsub("[\r\n]+", "<br>"):gsub("\\", "\\\\"):gsub("|", "\\|"))
 end
 
 local function format_csv(data_result)
-  local cols = data_result.columns or {}
-  local rows = data_result.rows or {}
+  local cols = util.list(data_result.columns)
+  local rows = util.list(data_result.rows)
   local lines = {}
   local header = {}
   for _, col in ipairs(cols) do
@@ -205,8 +214,8 @@ local function format_csv(data_result)
 end
 
 local function format_tsv(data_result)
-  local cols = data_result.columns or {}
-  local rows = data_result.rows or {}
+  local cols = util.list(data_result.columns)
+  local rows = util.list(data_result.rows)
   local lines = {}
   local header = {}
   for _, col in ipairs(cols) do
@@ -224,8 +233,8 @@ local function format_tsv(data_result)
 end
 
 local function format_json(data_result)
-  local cols = data_result.columns or {}
-  local rows = data_result.rows or {}
+  local cols = util.list(data_result.columns)
+  local rows = util.list(data_result.rows)
   -- Duplicate result columns (`SELECT a.id, b.id FROM a JOIN b`) cannot be
   -- separate JSON object keys. The old last-write-wins silently dropped every
   -- earlier twin's values; suffixing keeps them (`id`, `id_2`). A result that
@@ -258,8 +267,8 @@ local function format_json(data_result)
 end
 
 local function format_markdown(data_result)
-  local cols = data_result.columns or {}
-  local rows = data_result.rows or {}
+  local cols = util.list(data_result.columns)
+  local rows = util.list(data_result.rows)
   local lines = {}
   local header_parts = {}
   for _, col in ipairs(cols) do
@@ -281,62 +290,19 @@ local function format_markdown(data_result)
   return table.concat(lines, "\n")
 end
 
-local ident = require("poste-db.ident")
-
---- Single-quoted SQL literal. Control bytes need dialect-aware handling:
---- NO dialect interprets a `\xHH` escape inside a regular string literal —
---- PostgreSQL keeps the four characters verbatim (standard_conforming_strings
---- is on by default), MySQL drops the backslash (`\x` → `x`), SQLite keeps
---- the literal text — so the old dialect-blind `\xNN` form silently
---- corrupted every exported value that carried a control byte.
----   postgres: E'' literal with \xHH escapes (printable AND round-trips)
----   mysql/sqlite: the raw byte inside the quotes (valid on both; SQLite
----   string constants may hold any byte, MySQL's too). NUL can never come
----   back from a PG/MySQL TEXT column, so the raw form stays unreachable
----   there in practice.
 local function sql_escape_val(v, dialect)
-  if v == nil or v == vim.NIL then return "NULL" end
-  -- ident.quote_literal, NOT tostring: LuaJIT's %.14g rewrites an integral
-  -- double that needs more than ~15 significant digits into exponent form —
-  -- an id 123456789012345 exported as 1.2345678901234e+14 = ...40, silently
-  -- shifting the key on re-import. The same trap ident.quote_literal already
-  -- fixed for DML generation; the export path is the remaining consumer.
-  if type(v) == "number" then return ident.quote_literal(v, dialect) end
-  if type(v) == "boolean" then return v and "TRUE" or "FALSE" end
-  local s
-  if type(v) == "table" then
-    -- JSON/JSONB cell: the INSERT must carry the JSON the column holds, not
-    -- `tostring`'s table address. One compact JSON string literal round-trips
-    -- on every dialect this plugin drives.
-    local ok, encoded = pcall(vim.json.encode, v)
-    s = ok and encoded or vim.inspect(v)
-  else
-    s = tostring(v)
-  end
-  s = s:gsub("'", "''")
-  if dialect == "postgres" and s:find("[%z\1-\8\11-\12\14-\31]") then
-    -- The literal becomes an E'' string, where `\` re-enters escape duty:
-    -- backslashes the VALUE carries must double first, or `C:\data\x07`'s
-    -- `\d` reads back as plain 'd'.
-    s = s:gsub("\\", "\\\\")
-    s = s:gsub("[%z\1-\8\11-\12\14-\31]", function(c)
-      return string.format("\\x%02X", c:byte())
-    end)
-    return "E'" .. s .. "'"
-  end
-  -- MySQL/MariaDB/ClickHouse interpret `\` inside ordinary literals too (and
-  -- drop the backslash: `\t` → tab, `\p` → p), so the raw-byte rule below
-  -- only holds for SQLite — on a backslash dialect the value's `\` must be
-  -- doubled or the re-imported text differs from the exported one.
-  if dialect == "mysql" or dialect == "mariadb" or dialect == "clickhouse" then
-    s = s:gsub("\\", "\\\\")
-  end
-  return "'" .. s .. "'"
+  -- JSON/JSONB cell: the INSERT must carry the JSON the column holds, not
+  -- `tostring`'s table address. Everything else — NULL, booleans, exact
+  -- integral doubles, quote doubling, the per-dialect backslash rule, the
+  -- postgres E'' control-byte form — is ident.quote_literal's one rule,
+  -- shared with DML generation (this function used to be a drifting fork).
+  if type(v) == "table" then v = sql_format.encode_cell_table(v) end
+  return ident.quote_literal(v, dialect)
 end
 
 local function format_sql_insert(data_result, info)
-  local cols = data_result.columns or {}
-  local rows = data_result.rows or {}
+  local cols = util.list(data_result.columns)
+  local rows = util.list(data_result.rows)
   local table_name = (info and info.table_name) or "export"
   local schema = (info and info.schema) or ""
   local dialect = (info and info.dialect) or "postgres"
@@ -419,7 +385,7 @@ local function export_to_file(data_result, info, format_value, path)
   vim.fn.setreg('"', abs_path)
   -- tonumber, not `or`: a decoded null row_count is the truthy vim.NIL and
   -- string.format("%d", ...) would raise — after the file was already written.
-  local row_count = tonumber(data_result.row_count) or #(data_result.rows or {})
+  local row_count = tonumber(data_result.row_count) or #util.list(data_result.rows)
   vim.notify(string.format("Exported %d rows to %s (path in clipboard)", row_count, abs_path), vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
 end
 
@@ -434,7 +400,7 @@ local function export_to_clipboard(data_result, info, format_value)
   vim.fn.setreg('"', text)
   -- tonumber, not `or`: a decoded null row_count is the truthy vim.NIL and
   -- string.format("%d", ...) would raise — after the file was already written.
-  local row_count = tonumber(data_result.row_count) or #(data_result.rows or {})
+  local row_count = tonumber(data_result.row_count) or #util.list(data_result.rows)
   local fmt_label = ""
   for _, f in ipairs(FORMATS) do
     if f.value == format_value then

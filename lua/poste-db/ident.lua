@@ -140,6 +140,18 @@ function M.quote_literal(val, dialect)
     return tostring(val)
   end
   local s = tostring(val):gsub("'", "''")
+  -- PostgreSQL control bytes need an E'' literal: no dialect interprets
+  -- `\xHH` inside a regular string (standard_conforming_strings keeps the
+  -- four characters verbatim), so the raw byte would export unprintable and
+  -- not round-trip. Inside E'', `\` re-enters escape duty — the value's own
+  -- backslashes must double first.
+  if dialect == "postgres" and s:find("[%z\1-\8\11-\12\14-\31]") then
+    s = s:gsub("\\", "\\\\")
+    s = s:gsub("[%z\1-\8\11-\12\14-\31]", function(c)
+      return string.format("\\x%02X", c:byte())
+    end)
+    return "E'" .. s .. "'"
+  end
   -- Backslash dialects: MySQL/MariaDB and ClickHouse both treat `\` as an
   -- escape character inside single-quoted literals — a raw `\` in the value
   -- would swallow the next char (e.g. `a\b` reads as `a` + backspace).

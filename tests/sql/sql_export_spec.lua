@@ -132,6 +132,32 @@ describe("export format_markdown", function()
     assert.equals("| a |\n| --- |\n| x\\|y |", out)
   end)
 
+  it("keeps a backslash before a pipe from un-escaping the delimiter", function()
+    -- GFM reads `\\` as a literal backslash; with the pipe-only escape the
+    -- value `a\|b` exported as `a\\|b` and the pipe split the cell
+    local out = export._test.format_markdown(
+      data_result({ columns = { { name = "a" } }, rows = { { "a\\|b" } } }))
+    assert.equals("| a |\n| --- |\n| a\\\\\\|b |", out)
+  end)
+
+  it("exports an integral double at 2^53 exactly", function()
+    -- %.14g answered 9.007199254741e+15 = …000, off by 8, under the old cap
+    local out = export._test.format_csv(
+      data_result({ columns = { { name = "id" } }, rows = { { 2 ^ 53 } } }))
+    assert.equals("id\n9007199254740992", out)
+  end)
+
+  it("survives explicit JSON nulls in columns/rows", function()
+    -- the envelope has been seen carrying nulls (format's armor); export
+    -- raised on #vim.NIL / ipairs(vim.NIL) and dropped the whole export
+    for _, fmt in ipairs({ "format_csv", "format_tsv", "format_markdown", "format_json" }) do
+      local ok, err = pcall(export._test[fmt], { columns = vim.NIL, rows = vim.NIL })
+      assert.is_true(ok, fmt .. ": " .. tostring(err))
+    end
+    local ok, err = pcall(export._test.format_sql_insert, { columns = vim.NIL, rows = vim.NIL }, {})
+    assert.is_true(ok, tostring(err))
+  end)
+
   it("renders newlines inside a cell as <br> so the row stays one line", function()
     -- a raw newline split the pipe-table row and every row below stopped
     -- being a row — the same break csv_escape quotes and tsv flattens
@@ -241,6 +267,8 @@ describe("export sql_escape_val", function()
     assert.equals("E'\\x00'", export._test.sql_escape_val(string.char(0), "postgres"))
     -- a plain value keeps the plain literal (no E'' unless needed)
     assert.equals("'a''b'", export._test.sql_escape_val("a'b", "postgres"))
+    -- the rule lives in ident.quote_literal now: DML gets it too
+    assert.equals("E'a\\x1Bb'", require("poste-db.ident").quote_literal("a\27b", "postgres"))
   end)
 
   it("backslashes in the value survive the dialects that read them as escapes", function()
