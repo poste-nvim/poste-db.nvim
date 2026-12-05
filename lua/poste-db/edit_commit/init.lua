@@ -100,6 +100,11 @@ function M.refresh_dataset(tab)
 
   local clean_sql = table.concat(clean_sql_lines, "\n")
   local exec_run = require("poste-db.exec_run")
+  -- Staleness token captured at REQUEST time, like sql_runner's current_seq:
+  -- reading get_exec_seq() inside on_response picked up whatever the user ran
+  -- while the refresh was in flight, so the guard could never trip and the
+  -- stale refresh overwrote the newer result.
+  local refresh_seq = require("poste-db.sql_runner").get_exec_seq()
 
   local job_id = exec_run.run_async(clean_sql, {
     src_file = tab.src_file,
@@ -122,9 +127,8 @@ function M.refresh_dataset(tab)
         -- would read the pre-refresh rows while the buffer shows new ones.
         local data = util.decode_dataset_body(parsed)
 
-        local sql_runner = require("poste-db.sql_runner")
         sql_buffer.render_dataset(lines, meta, {
-          exec_seq = sql_runner.get_exec_seq(),
+          exec_seq = refresh_seq,
           layout = layout,
           data = data,
           original_sql = tab.original_sql,

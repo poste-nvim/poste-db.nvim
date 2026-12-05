@@ -109,6 +109,28 @@ describe("edit_commit refresh_dataset", function()
     assert.equals(7, captured.opts.src_buf)
     assert.equals(42, captured.opts.exec_seq)
   end)
+
+  it("captures the staleness token at request time, not at completion", function()
+    -- a query the user runs while the refresh is in flight bumps the seq;
+    -- reading it inside on_response made the render guard untrippable and
+    -- the stale refresh overwrote the newer result
+    local seq = 42
+    package.loaded["poste-db.sql_runner"] = { get_exec_seq = function() return seq end }
+    package.loaded["poste-db.exec_run"] = {
+      run_async = function(_, _, callbacks)
+        seq = 43 -- the user ran something while the refresh was in flight
+        callbacks.on_response({ status = "ok", body = vim.json.encode(FRESH_BODY) })
+        return 7
+      end,
+    }
+    captured.opts = nil
+    require("poste-db.edit_commit").refresh_dataset({
+      original_sql = "SELECT * FROM tb;",
+      layout = { _conn_name = "dev", _database = "db" },
+    })
+    vim.wait(100, function() return captured.opts ~= nil end)
+    assert.equals(42, captured.opts.exec_seq)
+  end)
 end)
 describe("edit_commit commit_edits", function()
   before_each(function()
