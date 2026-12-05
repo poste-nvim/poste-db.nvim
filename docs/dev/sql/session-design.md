@@ -52,7 +52,7 @@ on <CR>
 | First `<CR>` on a connection | Start the session process, add to pool |
 | Later `<CR>` on the same connection | Reuse the session |
 | `<CR>` on a different connection | Start a new session (separate process); the two sessions are independent |
-| Buffer closed | Walk the pool, drop the buffer from `bufs`; when `bufs` empties → close the session, delete from pool |
+| Buffer closed | Only sessions the buffer actually used (`bufs[bufnr]`): drop the buffer, and close the session when `bufs` empties. Buffer-less sessions (the AI chat) survive any buffer's unload |
 | `:PosteDbSessionStop` | Takes a connection_url to stop one, or `--all` for everything |
 | Idle timeout (optional) | Close automatically after N seconds without a request |
 
@@ -169,28 +169,15 @@ session.pending[seq] = { on_response = ..., on_error = ... }
 vim.fn.chansend(session.job_id, vim.json.encode({ seq = seq, sql = sql }) .. "\n")
 ```
 
-Receiving responses:
-
-```lua
-on_stdout = function(_, data)
-  for _, line in ipairs(data) do
-    if line ~= "" then
-      local ok, event = pcall(vim.json.decode, line)
-      if ok and event.type == "result" then
-        local cb = session.pending[event.seq]
-        if cb then
-          session.pending[event.seq] = nil
-          if event.status == "ok" then
-            cb.on_response(event)
-          else
-            cb.on_error(event.error or "unknown error")
-          end
-        end
-      end
-    end
-  end
-end
-```
+Receiving responses: unbuffered jobstart reads are byte fragments split at
+newline boundaries, NOT one element per event. `session_conn` and
+`file_exec` share `ndjson.new_framer(on_line)`: it reassembles whole lines
+(holding an unterminated tail as bytes — never decoding partial JSON, which
+was O(n²) on multi-MB events) and hands each complete line to the decoder.
+`on_session_exit` flushes a final newline-less line, then fails every parked
+request through `on_sql_error` — never `on_error`, which the executor reads
+as "nothing was dispatched, retry via exec-file" and would re-run statements
+a dying session may already have executed.
 
 ## Files touched
 

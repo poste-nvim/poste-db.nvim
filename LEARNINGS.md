@@ -726,12 +726,30 @@ absent", check whether absence is the answer (a blank/error view means "no
 last dataset") rather than a fallback. Add one spec per transition shape:
 resultset → resultset, resultset → empty, last entry deleted.
 
+## 37. A fix is a change too: check the shape the previous seam delivered
+
+Round-11 `6cf7bbd` (editor enum labels) added a `vim.json.decode` over the
+enum introspection body in `editor.lua` — but `run_introspection_query`
+already returns decoded rows. The double decode raised on a table and was
+reverted the same round (`c32548f`). Same round, same shape twice:
+`ddl.is_ddl` first grew a hand-rolled block-comment masker while
+`lex.blank_regions` (string-aware, length-preserving) already existed one
+require away; the hand-roll was replaced before commit.
+
+**Rule**: before transforming data at a seam, read what the previous seam
+returns (decoded rows vs JSON string vs NDJSON lines). Before writing a
+scanner/masker/quoting loop, grep the house modules (`lex`, `ident`,
+`const`, `ndjson`) for the rule — `rg -n 'blank_regions|quote_literal'
+lua/poste-db` is one second. And when two readers share a wire contract,
+extract the contract into one module before fixing either (the NDJSON
+framer exists because the same jobstart line-assembly bug was fixed twice).
+
 ---
 
 *Latest: 2026-11-27 COLLATE operator + DUAL fixes (#33 parser recovery shapes,
 #34 URL connections lose dialect-gated exemptions). When adding an entry, keep the format: what happened
 (with file:line) → the rule (an executable check to run).*
 
-*Latest: 2026-12-02 round-9 audit session (#33 BOM-safe section matchers via
-`constants`, `lex`/`ddl` fixed). When adding an entry, keep the format: what
-happened (with file:line) → the rule (an executable check to run).*
+*Latest: 2026-12-06 round-11 audit session (#37 double-decode at an already-
+decoded seam; shared NDJSON framer). When adding an entry, keep the format:
+what happened (with file:line) → the rule (an executable check to run).*
