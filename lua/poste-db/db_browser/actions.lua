@@ -210,6 +210,9 @@ execute_table_select = function(node, context)
       -- path needs them for PK introspection / DML-commit.
       if layout then
         layout._conn_name = conn
+        -- The node knows its schema; without it the edit-commit DML targets
+        -- the bare name and search_path decides which table is hit.
+        layout.schema = core_util.named(node.meta and node.meta.schema)
         if not layout._database then
           -- util.named, not the raw value: a node whose meta.database decoded
           -- from JSON null carries the truthy vim.NIL, which the dataset edit

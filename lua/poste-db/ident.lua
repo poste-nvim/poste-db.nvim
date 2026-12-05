@@ -92,6 +92,51 @@ function M.is_qualified(name)
   return split_name(name) ~= nil
 end
 
+--- Split a (possibly quoted) `schema.table` reference into its unquoted
+--- parts, or nil when it is one name. Quote-aware: `"App".users`,
+--- `my-schema.users`, `"staging.v1"` (ONE name — the dot is inside quotes)
+--- and `s$.t` all read correctly, where a `[%w_]+%.[%w_]+` pattern failed
+--- on every one of them. A degenerate chain (`my..table`) stays one name,
+--- the same rule split_name follows.
+--- @param name string|nil
+--- @return string[]|nil parts  { schema, table } (or longer chains)
+function M.split_qualified(name)
+  name = as_name(name)
+  if not name or name == "" or not name:find(".", 1, true) then return nil end
+  local parts, buf = {}, {}
+  local quote = nil
+  local i = 1
+  while i <= #name do
+    local c = name:sub(i, i)
+    if quote then
+      if c == quote then
+        if name:sub(i + 1, i + 1) == quote then
+          buf[#buf + 1] = c
+          i = i + 1
+        else
+          quote = nil
+        end
+      else
+        buf[#buf + 1] = c
+      end
+    elseif c == '"' or c == "`" or c == "[" then
+      quote = (c == "[") and "]" or c
+    elseif c == "." then
+      parts[#parts + 1] = table.concat(buf)
+      buf = {}
+    else
+      buf[#buf + 1] = c
+    end
+    i = i + 1
+  end
+  parts[#parts + 1] = table.concat(buf)
+  if #parts < 2 then return nil end
+  for _, part in ipairs(parts) do
+    if part == "" then return nil end
+  end
+  return parts
+end
+
 function M.quote_qualified(schema, table_name, dialect)
   -- as_name-shaped gate, not `schema ~= ""`: a JSON null schema decodes to
   -- the truthy vim.NIL and would be joined in as the literal name "vim.NIL".

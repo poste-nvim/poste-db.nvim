@@ -246,3 +246,45 @@ describe("editor column composite primary key", function()
     assert.falsy(tab.layout.columns[3].primary_key)
   end)
 end)
+
+describe("editor column schema scoping", function()
+  before_each(function() install_stubs() end)
+  after_each(function() restore_stubs() end)
+
+  it("pins the layout schema in both the PK subquery and the outer filter", function()
+    local calls = stub_exec_run(function() return pk_body(1) end)
+    column.ensure_primary_key({ layout = layout_with({
+      _conn_name = "dev", schema = "app",
+    }) })
+    local pk = calls[1]
+    assert.truthy(pk:find("n.nspname = 'app'", 1, true))
+    assert.truthy(pk:find("c.table_schema = 'app'", 1, true))
+  end)
+
+  it("splits a hyphenated or quoted qualifier instead of querying public", function()
+    local calls = stub_exec_run(function() return pk_body(1) end)
+    column.ensure_primary_key({ layout = layout_with({
+      _conn_name = "dev", table_name = "my-schema.users",
+    }) })
+    assert.truthy(calls[1]:find("c.table_name = 'users'", 1, true))
+    assert.truthy(calls[1]:find("c.table_schema = 'my-schema'", 1, true))
+  end)
+
+  it("does not serve one schema's cached metadata to another", function()
+    local calls = stub_exec_run(function() return pk_body(1) end)
+    column.ensure_primary_key({ layout = layout_with({ _conn_name = "dev", schema = "app" }) })
+    column.ensure_primary_key({ layout = layout_with({ _conn_name = "dev", schema = "public" }) })
+    assert.equals(2, pk_queries(calls))
+  end)
+
+  it("extracts the mysql database from a URL that carries a query string", function()
+    local calls = stub_exec_run(function() return pk_body(1) end)
+    column.ensure_primary_key({ layout = {
+      table_name = "users", dialect = "mysql",
+      columns = { { name = "id", type = "INT" } },
+      _conn_name = "dev",
+      connection = "mysql://u:p@h/shop?ssl-mode=REQUIRED",
+    } })
+    assert.truthy(calls[1]:find("c.TABLE_SCHEMA = 'shop'", 1, true))
+  end)
+end)

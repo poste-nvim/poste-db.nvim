@@ -147,6 +147,7 @@ function M.handle(deps, parsed)
           local sql_text = statement.get_stmt_sql(deps.buf_lines, deps.stmt_lines, i,
             deps.visual_sel_end or deps.stmt_end or #deps.buf_lines)
           local table_name = statement.extract_table_name(sql_text)
+          local table_schema = statement.extract_table_schema(sql_text)
           local single_data = {
             type = "resultset",
             results = { result },
@@ -159,6 +160,7 @@ function M.handle(deps, parsed)
             table_name = table_name,
           }
           local layout = sql_format.plan_resultset_layout(single_data)
+          if layout then layout.schema = table_schema end
           local lines, meta
           if layout then
             tab_idx = tab_idx + 1
@@ -209,6 +211,11 @@ function M.handle(deps, parsed)
       end
       local lines, meta, layout = sql_format.format_dataset(parsed)
       if table_name then meta.table_name = table_name end
+      if layout and not layout.schema then
+        layout.schema = statement.extract_table_schema(
+          deps.is_visual and table.concat(vim.list_slice(deps.buf_lines, math.min(deps.vis_start, deps.vis_end), math.max(deps.vis_start, deps.vis_end)), " ")
+          or deps.buf_content)
+      end
       sql_buffer.render_dataset(lines, meta, {
         exec_seq = deps.current_seq,
         layout = layout,

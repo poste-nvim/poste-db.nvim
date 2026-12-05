@@ -119,6 +119,7 @@ function M.refresh_dataset(tab)
         if layout then
           local table_name = statement.extract_table_name(sql)
           if table_name then meta.table_name = table_name end
+          layout.schema = tab.layout and tab.layout.schema or nil
         end
 
         -- Pass the fresh resultset explicitly: render_dataset otherwise falls

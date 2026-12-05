@@ -40,6 +40,7 @@ package.loaded["poste-db.indicators"] = {
 package.loaded["poste-db.statement"] = {
   get_stmt_sql = function() return "SELECT 1" end,
   extract_table_name = function() return nil end,
+  extract_table_schema = function() return nil end,
 }
 package.loaded["poste-db.format"] = {
   format_dataset = function() return { "rendered" }, { type = "affected" } end,

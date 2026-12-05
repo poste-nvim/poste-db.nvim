@@ -25,7 +25,8 @@ local METADATA_QUERIES = {
         SELECT a.attname FROM pg_index i
         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
         JOIN pg_class cl ON cl.oid = i.indrelid
-        WHERE i.indisprimary AND cl.relname = '%s'
+        JOIN pg_namespace n ON n.oid = cl.relnamespace
+        WHERE i.indisprimary AND cl.relname = '%s' AND n.nspname = '%s'
       ) pk ON pk.attname = c.column_name
       WHERE c.table_name = '%s' AND c.table_schema = '%s'
     ]],
@@ -77,7 +78,7 @@ end
 -- Query builders
 ---------------------------------------------------------------------------
 
-local function build_pk_query(dialect, table_name, db)
+local function build_pk_query(dialect, table_name, db, schema)
   local template = METADATA_QUERIES.primary_keys[dialect]
   if not template then return nil end
   local safe_table = table_name:gsub("'", "''")
@@ -88,15 +89,21 @@ local function build_pk_query(dialect, table_name, db)
     end
     return sql
   elseif dialect == "postgres" then
-    -- table_name may arrive schema-qualified (`main.users` — export.lua
-    -- documents the shape): pinning table_schema = 'public' made a
-    -- non-public table's PK/default fallback silently return nothing.
-    local schema, bare = table_name:match("^([%w_]+)%.([%w_]+)$")
-    if not schema then
-      schema, bare = "public", table_name
+    -- The layout's schema (browser node / SQL qualifier) wins; a
+    -- schema-qualified table_name is the fallback shape export.lua
+    -- documents. Quote-aware split: `my-schema.users`, `"App".users` and
+    -- `s$.t` all failed the old [%w_]+ pattern and silently queried
+    -- table_schema = 'public' with the whole dotted string as the name.
+    local parts = require("poste-db.ident").split_qualified(table_name)
+    local bare = table_name
+    if parts then
+      bare = parts[#parts]
+      schema = schema or parts[#parts - 1]
     end
+    schema = schema or "public"
     safe_table = bare:gsub("'", "''")
-    return string.format(template, safe_table, safe_table, schema:gsub("'", "''"))
+    local safe_schema = schema:gsub("'", "''")
+    return string.format(template, safe_table, safe_schema, safe_table, safe_schema)
   elseif dialect == "sqlite" then
     return string.format(template, safe_table)
   end
@@ -297,7 +304,9 @@ function M.ensure_primary_key(tab)
     database = sql_state.context.database or ""
   end
   if connection == "" then return end
-  local cache_key = connection .. ":" .. database .. ":" .. table_name
+  -- Schema in the key: app.users and public.users are different tables with
+  -- different keys; the bare-name key served one's metadata to the other.
+  local cache_key = connection .. ":" .. database .. ":" .. (layout.schema or "") .. ":" .. table_name
   local cached = meta_cache[cache_key]
   if cached then
     apply_column_meta(layout, cached.columns, cached.enums)
@@ -315,10 +324,12 @@ function M.ensure_primary_key(tab)
   local dialect = layout.dialect or ""
   local db = database
   if (not db or db == "") and layout.connection then
-    db = layout.connection:match("/([^/?]+)$")
+    -- Strip the query string first: `…/shop?ssl-mode=REQUIRED` answered nil
+    -- and the mysql PK query then ran UNSCOPED across every database.
+    db = layout.connection:gsub("[?#].*$", ""):match("/([^/]+)$")
   end
 
-  local pk_query = build_pk_query(dialect, table_name, db)
+  local pk_query = build_pk_query(dialect, table_name, db, layout.schema)
   if not pk_query then
     return
   end

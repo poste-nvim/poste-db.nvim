@@ -626,9 +626,9 @@ end
 
 --- The table a reference points at: the last identifier in its chain, read from
 --- `text` starting at `pos`.
---- Everything in front of the final dot is a qualifier this helper cannot
---- resolve — the dataset layout carries the schema separately, and `db.tbl` and
---- `schema.tbl` are indistinguishable in text — so it is dropped. The dots
+--- Everything in front of the final dot is a qualifier this helper drops;
+--- `extract_table_schema` reads it separately (and `db.tbl` vs `schema.tbl`
+--- stays indistinguishable in text — the caller's dialect decides). The dots
 --- *inside* a quoted name are not separators at all: `"staging.v1"` is one
 --- table, and reading it as `staging`.`v1` handed the DML builder the name of a
 --- different object than the one the SELECT read.
@@ -764,6 +764,52 @@ function M.extract_table_name(sql)
   local name = last_part(clean, tok_start)
   if name and name ~= "" then return name end
   return nil
+end
+
+--- The schema qualifier of the statement's table reference, or nil.
+--- `extract_table_name` answers the bare name (the last identifier in the
+--- chain); this walks the same chain and keeps the part in front of it, so
+--- the dataset edit path can aim its DML at the same table the SELECT read.
+--- A `db.tbl` qualifier is indistinguishable from `schema.tbl` in text —
+--- callers on dialects where the qualifier means the database (mysql) must
+--- not read it as a schema.
+--- @param sql string
+--- @return string|nil
+function M.extract_table_schema(sql)
+  if not sql or sql == "" then return nil end
+  local clean = lex.blank_regions(sql, true)
+  local upper = clean:upper()
+  local patterns = {
+    "%f[%w_]FROM%s+()%S+", "%f[%w_]UPDATE%s+()%S+",
+    "%f[%w_]INTO%s+()%S+", "%f[%w_]JOIN%s+()%S+",
+  }
+  local tok_start
+  for _, pat in ipairs(patterns) do
+    local _, _, pos = upper:find(pat)
+    if pos and (not tok_start or pos < tok_start) then tok_start = pos end
+  end
+  if not tok_start then return nil end
+  local first = clean:sub(tok_start, tok_start)
+  if first ~= '"' and first ~= "`" and first ~= "[" then
+    local word, after = read_identifier(clean, tok_start)
+    if word == "only" then
+      local k = after
+      while clean:sub(k, k):match("%s") do k = k + 1 end
+      local next_word = read_identifier(clean, k)
+      if next_word and not FROM_ITEM_TERMINATOR[next_word] then tok_start = k end
+    end
+  end
+  local parts = {}
+  local name, next_pos = read_identifier(clean, tok_start)
+  if not name then return nil end
+  parts[#parts + 1] = name
+  while clean:sub(next_pos, next_pos) == "." do
+    name, next_pos = read_identifier(clean, next_pos + 1)
+    if not name then return nil end
+    parts[#parts + 1] = name
+  end
+  if #parts < 2 then return nil end
+  return parts[#parts - 1]
 end
 
 --- Get SQL text for the i-th statement (1-indexed) from buf_lines using stmt_lines.

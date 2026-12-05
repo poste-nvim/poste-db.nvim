@@ -299,6 +299,29 @@ describe("statement extract_table_name", function()
   end)
 end)
 
+describe("statement extract_table_schema", function()
+  local schema_of = statement.extract_table_schema
+
+  it("reads the qualifier in front of the table name", function()
+    assert.equals("app", schema_of("SELECT * FROM app.users"))
+    assert.equals("app", schema_of("UPDATE app.users SET x = 1"))
+    assert.is_nil(schema_of("SELECT * FROM users"))
+    assert.is_nil(schema_of(""))
+  end)
+
+  it("is quote-aware: hyphens, mixed case, dots inside quotes", function()
+    assert.equals("my-schema", schema_of('SELECT * FROM "my-schema".users'))
+    assert.equals("App", schema_of('SELECT * FROM "App".users'))
+    -- the dot is INSIDE the quoted name: one table, no schema
+    assert.is_nil(schema_of('SELECT * FROM "staging.v1"'))
+  end)
+
+  it("skips ONLY and reads the chain's penultimate part", function()
+    assert.equals("app", schema_of("SELECT * FROM ONLY app.users"))
+    assert.equals("app", schema_of("SELECT * FROM db.app.users"))
+  end)
+end)
+
 describe("statement get_stmt_sql", function()
   it("returns empty string for nil start", function()
     assert.equals("", statement.get_stmt_sql({ "a" }, { 1 }, 2))
