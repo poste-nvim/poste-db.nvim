@@ -5,6 +5,7 @@
 --- blocks it executed. Keeping it in `sql_runner/response.lua` would have made
 --- every caller drag in the whole render pipeline (dataset, buffer, format…).
 local const = require("poste-db.constants")
+local lex = require("poste-db.lex")
 
 local M = {}
 
@@ -21,7 +22,13 @@ local M = {}
 --- @return boolean
 function M.is_ddl(sql)
   if not sql then return false end
-  for _, ln in ipairs(vim.split(sql, "\n", { plain = true })) do
+  -- The house masker blanks literals, `--` line comments, block comments
+  -- and dollar-quoted bodies in one string-aware pass (newlines kept, so
+  -- the line loop still matches the input). A `/* header */` first
+  -- line — a very common file shape — used to read as the first statement
+  -- and the DDL behind it never invalidated the completion/diagnostics
+  -- caches; a `/*` inside a literal is content and must NOT open a comment.
+  for _, ln in ipairs(vim.split(lex.blank_regions(sql), "\n", { plain = true })) do
     -- BOM/`###` handling goes through the house helpers: a raw `^%-%-` /
     -- `^###` test went blind on a BOM-carrying first line (`\ufeffCREATE …`
     -- or `\ufeff###`), so a DDL saved that way never invalidated the

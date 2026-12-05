@@ -95,7 +95,10 @@ function M.is_query_sql(sql)
   -- word-boundary check keeps a column like `my_returning_col` from matching.
   local flat = require("poste-db.lex").blank_regions(sql):lower()
   if flat:find("%f[%w_]returning%f[^%w_]") then return true end
-  local head = sql:match("^%s*([A-Za-z]+)")
+  -- The head reads the BLANKED text too: a BOM, a leading `-- note` or
+  -- `/* note */` line hid the keyword from the raw-text match, and an
+  -- empty SELECT behind a comment lost the 0x0 tiebreak.
+  local head = flat:match("^[%s\239\187\191]*([a-z]+)")
   head = head and head:upper() or ""
   for _, p in ipairs(QUERY_PREFIXES) do
     if head == p then return true end

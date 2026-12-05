@@ -106,3 +106,20 @@ describe("verdict.carries_resultset", function()
     assert.is_false(carries({ affected_rows = 3, columns = vim.NIL }))
   end)
 end)
+
+describe("verdict.is_query_sql", function()
+  it("sees the keyword behind a BOM or a comment header", function()
+    -- The head used to match the RAW text: a BOM or a leading comment hid
+    -- SELECT and an empty result lost the 0x0 carries_resultset tiebreak.
+    assert.is_true(verdict.is_query_sql("\239\187\191SELECT 1"))
+    assert.is_true(verdict.is_query_sql("-- note\nSELECT 1"))
+    assert.is_true(verdict.is_query_sql("/* note */ SELECT 1"))
+    assert.is_true(verdict.is_query_sql("/* multi\nline */\nselect 1"))
+  end)
+
+  it("still rejects writes and comment-only text", function()
+    assert.is_false(verdict.is_query_sql("UPDATE t SET a = 1"))
+    assert.is_false(verdict.is_query_sql("-- SELECT 1"))
+    assert.is_false(verdict.is_query_sql("/* SELECT 1 */"))
+  end)
+end)

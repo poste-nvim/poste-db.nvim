@@ -83,6 +83,16 @@ describe("sql_runner is_ddl", function()
     assert.is_true(runner._test.is_ddl("-- @connection blog\n###\nCREATE TABLE three_kingdoms_characters (id INT);"))
   end)
 
+  it("detects DDL behind a block-comment header", function()
+    -- a /* header */ first line read as the first statement and the caches
+    -- stayed stale after a very common file shape
+    assert.is_true(runner._test.is_ddl("/* header */\nCREATE TABLE t(a int);"))
+    assert.is_true(runner._test.is_ddl("/* c */ CREATE TABLE t(a int);"))
+    -- a /* inside a literal is content, not a comment: the scanner must
+    -- not blank from there and erase the next statement's keyword
+    assert.is_false(runner._test.is_ddl("SELECT 'a /* b';\nCREATE TABLE t(a int);"))
+  end)
+
   it("detects CREATE/ALTER/DROP/TRUNCATE/RENAME", function()
     assert.is_true(runner._test.is_ddl("CREATE TABLE t (id INT);"))
     assert.is_true(runner._test.is_ddl("ALTER TABLE t ADD COLUMN c INT;"))
