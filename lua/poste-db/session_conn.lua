@@ -12,6 +12,7 @@ local state = require("poste-db.state")
 local const = require("poste-db.constants")
 local verdict = require("poste-db.verdict")
 local util = require("poste-db.util")
+local ndjson = require("poste-db.ndjson")
 
 local M = {}
 
@@ -325,65 +326,17 @@ local function process_line(session, line)
 end
 
 local function on_session_stdout(session, chunks)
-  -- jobstart (unbuffered stdout) splits each read at newline boundaries: every
-  -- element but the last is a COMPLETE line with the newline already consumed,
-  -- and the last is either "" (the previous element was newline-terminated) or
-  -- the start of a line still being written. Rejoining with "\n" rebuilds the
-  -- wire stream byte-for-byte, so the newline scan below sees the line breaks
-  -- again. The old "" join glued every element of a read together — a read
-  -- carrying two response events produced one undecodable buffer with no \n
-  -- in it at all, nothing parsed from that point on, and every pending
-  -- request's spinner hung for the session.
-  local combined = table.concat(chunks, "\n")
-  state.log("DEBUG", "SQL session stdout (" .. #combined .. " bytes)")
-  session.buffer = session.buffer .. combined
-  -- Each response from the Rust session is a single JSON line. Complete lines
-  -- are consumed by the newline scan; the tail without one is a line still
-  -- being written (parsed when complete below).
-  local pos = 1
-  while true do
-    -- Try newline-based parsing first
-    local nl = session.buffer:find("\n", pos, true)
-    if nl then
-      local line = session.buffer:sub(pos, nl - 1)
-      pos = nl + 1
-      if line ~= "" then
-        process_line(session, line)
-      end
-    else
-      -- No newline found. Try to parse the remaining buffer as a complete JSON
-      -- object (in case Neovim stripped the newline). The decode only runs
-      -- when the tail could actually be one (`}` at its end, modulo trailing
-      -- whitespace): a multi-MB result event with session_max_rows = 0
-      -- arrives in small chunks, and decoding the whole growing tail on
-      -- every chunk was O(n²) of main-loop JSON parsing.
-      local remaining = session.buffer:sub(pos)
-      if remaining ~= "" and remaining:match("}%s*$") then
-        local ok, event = pcall(vim.json.decode, remaining)
-        if ok and type(event) == "table" and event.type == "result" then
-          process_event(session, event)
-          session.buffer = ""
-        elseif ok then
-          -- A complete JSON value that is not a result event is a complete
-          -- message we don't handle: drop it. Keeping it glued the stale text
-          -- onto every later chunk, so the session parsed nothing for the rest
-          -- of its life (a mute session with no error anywhere).
-          session.buffer = ""
-        else
-          -- Incomplete data, keep the buffer for the next chunk
-          session.buffer = remaining
-        end
-      else
-        -- Incomplete data (or no tail), keep the buffer for the next chunk
-        session.buffer = remaining
-      end
-      break
-    end
+  if not session.framer then
+    session.framer = ndjson.new_framer(function(line) process_line(session, line) end)
   end
+  session.framer.feed(chunks)
 end
 
 local function on_session_exit(session, code)
   session.alive = false
+  -- A final line whose newline never arrived is still a complete message;
+  -- flush it before failing whatever remains parked.
+  if session.framer then session.framer.flush() end
   -- Fail all pending requests. on_sql_error, not on_error: the executor
   -- reads on_error as "nothing was dispatched, retry via exec-file", and a
   -- session that dies mid-request may already have executed statements —
@@ -410,7 +363,6 @@ local function start(conn_url, database)
     bufs = {},
     seq = 0,
     pending = {},
-    buffer  = "",
     alive = true,
     created_at = now,
     last_active = now,

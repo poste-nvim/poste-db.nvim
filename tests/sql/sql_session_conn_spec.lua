@@ -332,6 +332,7 @@ describe("session_conn on_sql_error gets the normalized error text", function()
         type = "result", seq = seq, status = "error", error = vim.NIL,
         execution_time_ms = 1,
       }),
+      "",
     })
 
     assert.equals("string", type(got_msg), "the userdata must never reach the callback")
@@ -350,6 +351,7 @@ describe("session_conn on_sql_error gets the normalized error text", function()
         type = "result", seq = seq, status = "error", error = "deadlock detected",
         execution_time_ms = 1,
       }),
+      "",
     })
 
     assert.equals("deadlock detected", got_msg)
@@ -444,12 +446,14 @@ describe("session_conn multi-statement sequence", function()
     jobs[session.job_id].opts.on_stdout(nil, {
       vim.json.encode({ type = "result", seq = sends[1].seq, status = "ok",
         affected_rows = 0, execution_time_ms = 2 }),
+      "",
     })
     assert.equals(0, responses, "a prelude answer must not deliver the run")
 
     jobs[session.job_id].opts.on_stdout(nil, {
       vim.json.encode({ type = "result", seq = sends[2].seq, status = "ok",
         affected_rows = 1, execution_time_ms = 3 }),
+      "",
     })
     assert.equals(1, responses)
     assert.equals(2, #got.results)
@@ -479,7 +483,7 @@ describe("session_conn multi-statement sequence", function()
         affected_rows = vim.NIL, row_count = 1, execution_time_ms = 1 },
     }
     for _, ev in ipairs(events) do
-      jobs[session.job_id].opts.on_stdout(nil, { vim.json.encode(ev) })
+      jobs[session.job_id].opts.on_stdout(nil, { vim.json.encode(ev), "" })
     end
     assert.equals(1, #sql_errs, "the failure must reach the caller once")
     assert.matches("duplicate key", sql_errs[1].msg)
@@ -534,7 +538,7 @@ describe("session_conn multi-statement sequence", function()
         rows = { { 1 } }, execution_time_ms = 1 },
     }
     for _, ev in ipairs(events) do
-      jobs[session.job_id].opts.on_stdout(nil, { vim.json.encode(ev) })
+      jobs[session.job_id].opts.on_stdout(nil, { vim.json.encode(ev), "" })
     end
     assert.is_not_nil(got)
     local body = vim.json.decode(got.body)
@@ -568,46 +572,44 @@ describe("session_conn on_session_stdout line assembly", function()
   local function mk_session()
     return {
       conn_url = "postgres://h/app", database = "app", dialect = "postgres",
-      pending = {}, buffer = "",
+      pending = {},
     }
   end
 
   it("a complete non-result JSON line without a trailing newline is discarded", function()
-    -- regression: the newline-less tail was kept in `session.buffer` whenever
+    -- regression: the newline-less tail was kept in the framer whenever
     -- it decoded as JSON but was not a result event, so every later response
     -- arrived glued to the stale text and never parsed again — the session
     -- went mute for its remaining life. A complete JSON value IS a complete
     -- message; one we don't understand is dropped, not retained.
     local s = mk_session()
-    feed(s, { '{"type":"hello","note":"connected"}' })
-    assert.equals("", s.buffer, "a decoded non-result tail must not be retained")
+    feed(s, { '{"type":"hello","note":"connected"}', "" })
 
     local got
     s.pending[1] = { on_response = function(resp) got = resp end }
-    feed(s, { vim.json.encode({ type = "result", seq = 1, status = "ok", affected_rows = 1 }) })
+    feed(s, { vim.json.encode({ type = "result", seq = 1, status = "ok", affected_rows = 1 }), "" })
     assert.is_not_nil(got, "the next result must still parse after the junk line")
   end)
 
-  it("an incomplete JSON tail is still kept until the rest arrives", function()
+  it("a line split mid-read across two reads is rejoined", function()
+    -- jobstart splits reads at newline boundaries; a line cut mid-read by
+    -- the pipe buffer arrives as the last element of one read and the first
+    -- of the next. The framer holds the head until the rest shows up.
     local s = mk_session()
-    feed(s, { '{"type":"result","seq":1,"stat' })
-    assert.equals('{"type":"result","seq":1,"stat', s.buffer)
     local got
     s.pending[1] = { on_response = function(resp) got = resp end }
-    feed(s, { 'us":"ok"}' })  -- tail completes {"type":"result",...
+    feed(s, { '{"type":"result","seq":1,"stat' })
+    assert.is_nil(got, "half a line is not a message yet")
+    feed(s, { 'us":"ok"}', "" })
     assert.is_not_nil(got)
-    assert.equals("", s.buffer)
   end)
 
   it("newline-delimited junk lines stay ignored and results still flow", function()
     local s = mk_session()
     local got
     s.pending[7] = { on_response = function(resp) got = resp end }
-    -- chunks are byte fragments: the junk line carries its newline, the
-    -- result arrives newline-less behind it
-    feed(s, { "not json at all\n" .. vim.json.encode({ type = "result", seq = 7, status = "ok", affected_rows = 0 }) })
+    feed(s, { "not json at all", vim.json.encode({ type = "result", seq = 7, status = "ok", affected_rows = 0 }), "" })
     assert.is_not_nil(got)
-    assert.equals("", s.buffer)
   end)
 
   it("a read carrying two events parses both (nvim strips the newlines)", function()
@@ -628,7 +630,6 @@ describe("session_conn on_session_stdout line assembly", function()
     })
     assert.is_not_nil(got1, "the first event of a coalesced read must parse")
     assert.is_not_nil(got2, "the second event of a coalesced read must parse")
-    assert.equals("", s.buffer)
   end)
 
   it("empty lines between events do not stall the stream", function()
@@ -639,7 +640,6 @@ describe("session_conn on_session_stdout line assembly", function()
     s.pending[3] = { on_response = function(resp) got = resp end }
     feed(s, { "", vim.json.encode({ type = "result", seq = 3, status = "ok", affected_rows = 0 }), "" })
     assert.is_not_nil(got)
-    assert.equals("", s.buffer)
   end)
 
   it("an unroutable line is logged without disturbing parked requests", function()
