@@ -77,6 +77,10 @@ describe("poste-db table_ops DDL generation", function()
     it("mysql/mariadb/clickhouse use MODIFY COLUMN", function()
       assert.equals("ALTER TABLE `t` MODIFY COLUMN `c` TEXT;",
         t.gen_alter_type("t", "c", "TEXT", "mysql"))
+      -- mariadb fell into the postgres else-arm: ALTER COLUMN … TYPE is not
+      -- MariaDB syntax (ALTER COLUMN only SET/DROP DEFAULT there)
+      assert.equals("ALTER TABLE `t` MODIFY COLUMN `c` TEXT;",
+        t.gen_alter_type("t", "c", "TEXT", "mariadb"))
       assert.equals('ALTER TABLE `t` MODIFY COLUMN `c` TEXT;',
         t.gen_alter_type("t", "c", "TEXT", "clickhouse"))
     end)

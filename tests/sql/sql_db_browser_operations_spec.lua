@@ -195,6 +195,18 @@ describe("db_browser operations build_alter_column_sql (dialect spellings)", fun
     }, sql)
   end)
 
+  it("quotes a comment through the dialect literal rule, not hand-doubled quotes", function()
+    -- a backslash before the closing quote escaped it on mysql and the
+    -- comment's tail became code; ident.quote_literal doubles backslashes
+    -- on the backslash dialects
+    local sql = ops_sql.build_alter_column_sql(
+      { node_type = "table", name = "users", meta = {} },
+      { node_type = "column", name = "memo", meta = {} },
+      { col_type = "TEXT", nullable = true, comment_val = "x\\'; DROP TABLE audit; --" }, "mysql")
+    assert.is_nil(sql[1]:find("x\\';", 1, true))
+    assert.truthy(sql[1]:find("x\\\\''", 1, true))
+  end)
+
   it("mssql drops the TYPE keyword and comments the DEFAULT constraint", function()
     local sql = t.build_alter_column_sql(table_node(), column_node(), {
       col_type = "NVARCHAR(100)", nullable = false, default_val = "0", comment_val = nil,

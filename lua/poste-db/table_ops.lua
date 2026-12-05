@@ -94,7 +94,7 @@ end
 --- `ALTER COLUMN c t` (no TYPE). SQLite cannot alter types in place.
 local function gen_alter_type(table_name, col_name, new_type, dialect)
   local q = function(n) return quote(n, dialect) end
-  if dialect == "mysql" then
+  if dialect == "mysql" or dialect == "mariadb" then
     return string.format("ALTER TABLE %s MODIFY COLUMN %s %s;", q(table_name), q(col_name), new_type)
   elseif dialect == "clickhouse" then
     return string.format("ALTER TABLE %s MODIFY COLUMN %s %s;", q(table_name), q(col_name), new_type)

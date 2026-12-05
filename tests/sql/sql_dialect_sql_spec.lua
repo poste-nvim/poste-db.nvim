@@ -87,8 +87,12 @@ describe("db_browser rename SQL", function()
         table_node({ meta = { schema = "app", database = "blog" } }), col, "amount", "postgres"))
     assert.equals('ALTER TABLE "public"."orders" RENAME COLUMN "total" TO "amount";',
       ops_sql.rename_column_sql(table_node(), col, "amount", "postgres"))
-    assert.equals("ALTER TABLE `orders` CHANGE COLUMN `total` `amount` INT;",
+    -- mysql 8.0+ RENAME COLUMN: CHANGE COLUMN redefined the column whole and
+    -- silently dropped NOT NULL / DEFAULT / AUTO_INCREMENT / comment
+    assert.equals("ALTER TABLE `orders` RENAME COLUMN `total` TO `amount`;",
       ops_sql.rename_column_sql(table_node(), col, "amount", "mysql"))
+    assert.equals("ALTER TABLE `orders` RENAME COLUMN `total` TO `amount`;",
+      ops_sql.rename_column_sql(table_node(), col, "amount", "mariadb"))
   end)
 
   it("doubles an apostrophe inside an sp_rename name instead of ending the literal", function()

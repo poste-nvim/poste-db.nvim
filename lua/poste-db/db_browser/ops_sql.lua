@@ -140,12 +140,9 @@ function M.rename_column_sql(table_node, col_node, new_name, dialect)
     return sp_rename(mssql_object_ref(table_node) .. "." .. col_node.name, new_name, "COLUMN")
   end
   local table_ref = M.qualified_table_ref(table_node, dialect)
-  if dialect == "mysql" then
-    local col_type = col_node.meta and col_node.meta.col_type or "TEXT"
-    return "ALTER TABLE " .. table_ref
-      .. " CHANGE COLUMN " .. ident.quote(col_node.name, dialect)
-      .. " " .. ident.quote(new_name, dialect) .. " " .. col_type .. ";"
-  end
+  -- RENAME COLUMN on mysql too (8.0+): CHANGE COLUMN redefines the column
+  -- whole, and carrying only col_type silently dropped NOT NULL, DEFAULT,
+  -- AUTO_INCREMENT and the comment — a rename relaxed the schema.
   return "ALTER TABLE " .. table_ref
     .. " RENAME COLUMN " .. ident.quote(col_node.name, dialect)
     .. " TO " .. ident.quote(new_name, dialect) .. ";"
@@ -210,7 +207,7 @@ function M.build_alter_column_sql(table_node, node, values, dialect)
       table.insert(lines, "ALTER TABLE " .. table_ref .. " ALTER COLUMN " .. col_ref .. " DROP DEFAULT;")
     end
     if comment_val ~= nil and comment_val ~= "" then
-      table.insert(lines, "COMMENT ON COLUMN " .. table_ref .. "." .. col_ref .. " IS '" .. tostring(comment_val):gsub("'", "''") .. "';")
+      table.insert(lines, "COMMENT ON COLUMN " .. table_ref .. "." .. col_ref .. " IS " .. ident.quote_literal(comment_val, dialect) .. ";")
     end
     return lines
   elseif dialect == "mysql" or dialect == "mariadb" then
@@ -222,14 +219,14 @@ function M.build_alter_column_sql(table_node, node, values, dialect)
     -- cleared field meant.
     if default_val ~= nil and default_val ~= "" then table.insert(parts, " DEFAULT " .. default_val) end
     if comment_val ~= nil and comment_val ~= "" then
-      table.insert(parts, " COMMENT '" .. tostring(comment_val):gsub("'", "''") .. "'")
+      table.insert(parts, " COMMENT " .. ident.quote_literal(comment_val, dialect))
     end
     table.insert(parts, ";")
     return { table.concat(parts, "") }
   elseif dialect == "clickhouse" then
     local lines = { "ALTER TABLE " .. table_ref .. " MODIFY COLUMN " .. col_ref .. " " .. col_type .. ";" }
     if comment_val ~= nil and comment_val ~= "" then
-      table.insert(lines, "ALTER TABLE " .. table_ref .. " COMMENT COLUMN " .. col_ref .. " '" .. tostring(comment_val):gsub("'", "''") .. "';")
+      table.insert(lines, "ALTER TABLE " .. table_ref .. " COMMENT COLUMN " .. col_ref .. " " .. ident.quote_literal(comment_val, dialect) .. ";")
     end
     return lines
   elseif dialect == "mssql" then
