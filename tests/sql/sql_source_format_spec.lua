@@ -108,6 +108,17 @@ describe("source_format best", function()
     t.set_detected({ ["sql-formatter"] = true })
     assert.equals("sql-formatter", t.best("postgres"))
   end)
+
+  it("skips a formatter that cannot format the dialect when another can", function()
+    -- pg_format is Postgres-only; the dead nested-if returned it for mysql
+    -- ahead of an installed sqlfluff, costing a failed 10s-budget run
+    t.set_detected({ pg_format = true, sqlfluff = true })
+    assert.equals("sqlfluff", t.best("mysql"))
+    -- with nothing dialect-capable installed, the first installed is the
+    -- fallback (format_text's failure path tries the rest)
+    t.set_detected({ pg_format = true })
+    assert.equals("pg_format", t.best("mysql"))
+  end)
 end)
 
 describe("source_format resolve_dialect", function()

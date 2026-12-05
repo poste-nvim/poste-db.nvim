@@ -130,9 +130,13 @@ function M._get_priority()
   return { "sqlfluff", "sqlfmt", "sql-formatter", "pg_format" }
 end
 
---- Find the best available formatter for the given dialect.
---- Uses the user-configured priority order from config.sql_formatters.
---- Falls back to the next available formatter if the best one is not installed.
+--- Find the best available formatter for the given dialect: the first
+--- installed formatter in the user's priority order that can actually format
+--- the dialect (a dialect-aware one must map it; a dialect-agnostic one
+--- formats anything). When none qualifies, the first installed formatter is
+--- the fallback — format_text's failure path tries the rest. The old nested
+--- if returned `name` on every arm, so pg_format (Postgres-only) was chosen
+--- to format MySQL ahead of an installed sqlfluff.
 --- @param dialect string|nil SQL dialect (mysql, postgres, sqlite, etc.)
 --- @return string|nil Formatter name, or nil if none found
 function M.best(dialect)
@@ -140,23 +144,18 @@ function M.best(dialect)
 
   local candidates = M._get_priority()
 
+  local first_installed
   for _, name in ipairs(candidates) do
     if M.detect(name) then
+      first_installed = first_installed or name
       local fmt = FORMATTERS[name]
-      if fmt.supports_dialect and dialect ~= "" then
-        local dm = fmt.dialect_map or {}
-        if dm[dialect] then
-          return name
-        end
-        -- Formatter supports dialect but this dialect isn't mapped —
-        -- still use it (pass dialect as-is)
+      if dialect == "" or not fmt.supports_dialect or (fmt.dialect_map or {})[dialect] then
         return name
       end
-      return name
     end
   end
 
-  return nil
+  return first_installed
 end
 
 --- Build the formatter CLI args, replacing the `__DIALECT__` sentinel with the
