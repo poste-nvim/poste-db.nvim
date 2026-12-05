@@ -366,12 +366,11 @@ function M.ensure_primary_key(tab)
   local enum_query = build_enum_query(dialect, table_name, db)
   if enum_query then
     local enum_body = run_introspection_query(enum_query, connection, database)
-    -- JSON body, like the PK path: exec_run's envelope carries `results`
-    -- only on some shapes, and the enum answer routinely arrived as body
-    -- text only — the picker then had no values for a real enum column.
-    local enum_ok, enum_decoded = pcall(vim.json.decode, (enum_body and enum_body.body) or "{}")
-    if enum_ok and type(enum_decoded) == "table" and enum_decoded.results then
-      enums_meta = parse_enum_results(enum_decoded, dialect)
+    -- run_introspection_query already decodes the JSON body (same as the
+    -- PK path); a second decode of the decoded table answered nil and the
+    -- picker had no values for a real enum column.
+    if enum_body and enum_body.results then
+      enums_meta = parse_enum_results(enum_body, dialect)
     end
   end
 
