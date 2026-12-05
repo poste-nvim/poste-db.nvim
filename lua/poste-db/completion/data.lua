@@ -259,7 +259,8 @@ local function resolve_conn_url(conn)
   if const.dialect_from_url(conn:lower()) then return conn end
   local ok, conn_mod = pcall(require, "poste-db.connections")
   if ok then
-    local url, _ = conn_mod.resolve_connection_url(conn)
+    -- Never OPEN a tunnel from a keystroke path: reuse an active one.
+    local url, _ = conn_mod.resolve_connection_url(conn, { ensure_tunnel = false })
     return url
   end
   return nil

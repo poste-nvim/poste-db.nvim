@@ -432,7 +432,8 @@ end
 local function resolve_conn_url(conn)
   if not conn or conn == "" then return nil end
   if const.dialect_from_url(conn:lower()) then return conn end
-  local url, _ = connections.resolve_connection_url(conn)
+  -- Never OPEN a tunnel from a diagnostics pass: reuse an active one.
+  local url, _ = connections.resolve_connection_url(conn, { ensure_tunnel = false })
   return url
 end
 

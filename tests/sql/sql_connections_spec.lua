@@ -116,6 +116,9 @@ describe("connections resolve_connection_url", function()
     saved_cwd = vim.fn.getcwd()
     vim.fn.chdir(tmpdir)
     util_stub.find_file_upwards = function() return tmpdir .. "/connections.toml" end
+    -- the resolver now reads through the mtime cache; each test swaps the
+    -- parser stub, so the cache must not serve the previous test's parse
+    connections.invalidate_config_cache()
   end)
 
   after_each(function()
@@ -308,6 +311,8 @@ describe("connections resolve_connection_url", function()
       package.loaded["poste-db.toml"].parse_file = function()
         return { primary = { dialect = "postgres", host = host, port = 5432, database = "blog" } }
       end
+      -- same path, same second: the mtime key cannot see the stub swap
+      connections.invalidate_config_cache()
       assert.equals(("postgres://%s:5432/blog"):format(host),
         connections.resolve_connection_url("primary"), host)
     end

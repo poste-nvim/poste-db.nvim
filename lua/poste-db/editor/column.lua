@@ -145,7 +145,8 @@ local function run_introspection_query(query, connection, database)
   else
     opts.log_extra = { connection = connection }
     local connections = require("poste-db.connections")
-    local resolved, _ = connections.resolve_connection_url(connection)
+    -- Metadata lookup must not block the editor opening an ssh tunnel.
+    local resolved, _ = connections.resolve_connection_url(connection, { ensure_tunnel = false })
     if resolved and resolved ~= "" then
       opts.conn_url = resolved
     end

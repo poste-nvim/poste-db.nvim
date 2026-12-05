@@ -67,6 +67,18 @@ local _config_cache = nil
 local _config_cache_path = nil
 local _config_cache_mtime = nil
 
+--- Drop the parsed-config cache (and the per-dir discovery memo). The mtime
+--- keys are second-granular; a caller that KNOWS the file changed (a spec
+--- swapping the parser, a config-write flow) invalidates explicitly instead
+--- of waiting for the next second.
+function M.invalidate_config_cache()
+  _config_cache = nil
+  _config_cache_path = nil
+  _config_cache_mtime = nil
+  _config_search_cache = {}
+  _config_search_cache_mtime = {}
+end
+
 -----------------------------------------------------------------------
 -- Environment variable resolution (dotenv + env.json + OS env)
 -----------------------------------------------------------------------
@@ -479,23 +491,34 @@ end
 
 --- Resolve a connection name to a URL by reading connections.toml from cwd.
 --- Replicates Rust's ConnectionConfig::to_url() logic, resolving `{{var}}`
---- references first.
+--- references first. The parse goes through the mtime-keyed cache shared
+--- with get_connection_config/name_for_url — this runs per keystroke from
+--- completion and diagnostics, and a fresh read+parse per call was the
+--- drift the cache exists to prevent.
 --- @param name string Connection name
+--- @param opts table|nil { ensure_tunnel = false } for display/lookup paths
+---   that must never OPEN a tunnel (completion, diagnostics, metadata):
+---   they reuse an already-active one and otherwise resolve the direct
+---   address. Execution paths keep the default (true).
 --- @return string|nil, string|nil url, error_message
-function M.resolve_connection_url(name)
-  local search_dir = M.get_search_dir()
-  local config_path = M.find_connections_toml(search_dir)
-  if not config_path then
-    return nil, "connections.toml not found (searched from " .. search_dir .. ")"
+function M.resolve_connection_url(name, opts)
+  local parsed = cached_parsed_config()
+  if not parsed then
+    local search_dir = M.get_search_dir()
+    local config_path = M.find_connections_toml(search_dir)
+    if not config_path then
+      return nil, "connections.toml not found (searched from " .. search_dir .. ")"
+    end
+    return nil, "connections.toml could not be parsed (" .. config_path .. ")"
   end
-  local toml = require("poste-db.toml")
-  local parsed, err = toml.parse_file(config_path)
-  if not parsed then return nil, err end
   local conn = parsed[name]
-  if not conn then return nil, "Connection '" .. name .. "' not found in " .. config_path end
-  conn = apply_env(conn, M.get_env_vars(search_dir))
+  if type(conn) ~= "table" then
+    return nil, "Connection '" .. name .. "' not found in " .. tostring(_config_cache_path)
+  end
+  conn = apply_env(conn, M.get_env_vars(M.get_search_dir()))
   conn.dialect = const.normalize_dialect(conn.dialect)
-  return build_conn_url(name, conn, true)
+  local ensure_tunnel = not (opts and opts.ensure_tunnel == false)
+  return build_conn_url(name, conn, ensure_tunnel)
 end
 
 --- Reverse of resolve_connection_url: the connections.toml name whose resolved
