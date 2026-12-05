@@ -843,6 +843,22 @@ describe("connections env var resolution", function()
     assert.equals("from-envjson", connections.get_env_vars(other_dir).POSTE_TEST_DB_PASS)
   end)
 
+  it("resolves a hyphenated .env key the Rust CLI accepts", function()
+    -- parse_dotenv is a documented mirror pair with the binary: keys are
+    -- any nonempty spelling before '=', not [%w_.]+ — MY-VAR resolved
+    -- CLI-side while {{MY-VAR}} reached the driver as literal braces here
+    local dir = tmpdir .. "/hyphen"
+    vim.fn.mkdir(dir, "p")
+    vim.fn.writefile({ "MY-VAR=hello", "export OTHER-VAR=world" }, dir .. "/.env")
+    util_stub.find_file_upwards = function(filename)
+      if filename == ".env" then return dir .. "/.env" end
+      return nil
+    end
+    local vars = connections.get_env_vars(dir)
+    assert.equals("hello", vars["MY-VAR"])
+    assert.equals("world", vars["OTHER-VAR"])
+  end)
+
   it("keeps structural env.json entries out of the substitution table", function()
     vim.fn.writefile({
       '{"dev": {"POSTE_TEST_HOST": "h1", "POSTE_TEST_LABELS": {"team": "db"},'

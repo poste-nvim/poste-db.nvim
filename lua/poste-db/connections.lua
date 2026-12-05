@@ -85,9 +85,12 @@ local function parse_dotenv(content, vars)
   for line in content:gmatch("[^\r\n]+") do
     local trimmed = line:match("^%s*(.-)%s*$")
     if trimmed ~= "" and trimmed:sub(1, 1) ~= "#" then
-      local key, value = trimmed:match("^export%s+([%w_.]+)%s*=%s*(.-)%s*$")
+      -- Key charset mirrors Rust parse_dotenv (split at the first '=', key
+      -- trimmed, any nonempty spelling): `MY-VAR=x` resolved CLI-side but
+      -- stayed literal `{{MY-VAR}}` here — the mirror pair must not drift.
+      local key, value = trimmed:match("^export%s+([^%s=]+)%s*=%s*(.-)%s*$")
       if not key then
-        key, value = trimmed:match("^([%w_.]+)%s*=%s*(.-)%s*$")
+        key, value = trimmed:match("^([^%s=]+)%s*=%s*(.-)%s*$")
       end
       if key then
         value = value:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
