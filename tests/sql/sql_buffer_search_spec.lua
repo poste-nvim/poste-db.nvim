@@ -126,6 +126,12 @@ describe("buffer_search search_text_of", function()
     assert.equals("true", text_of(true))
     assert.equals("alice", text_of("alice"))
   end)
+
+  it("spells a big id the way the renderer does, so the visible text matches", function()
+    -- tostring's %.14g answered 1.2345678901234e+14 for an id the grid shows
+    -- as 123456789012345 — searching for what is on screen found nothing
+    assert.equals("123456789012345", text_of(123456789012345))
+  end)
 end)
 
 describe("buffer_search same_value", function()

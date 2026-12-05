@@ -183,6 +183,22 @@ local format_number = M.format_number
 --- result set they belong to.
 local encoded_tables = setmetatable({}, { __mode = "k" })
 
+--- Compact-encode a JSON/JSONB cell table, memoized on the table itself.
+--- The renderer converts the same cell twice (width scan + row render) and
+--- the search/yank paths re-encode it again per keystroke; one encode per
+--- cell table, collected with the response it belongs to. An unencodable
+--- table (a cycle in a hand-built response) reads as vim.inspect.
+--- @param val table
+--- @return string
+function M.encode_cell_table(val)
+  local cached = encoded_tables[val]
+  if cached then return cached end
+  local ok, encoded = pcall(vim.json.encode, val)
+  local s = ok and encoded or vim.inspect(val)
+  encoded_tables[val] = s
+  return s
+end
+
 --- Convert a cell value to display string.
 --- Newlines are replaced with ⏎ to keep table layout intact.
 --- Timestamps are converted to local timezone.
@@ -214,19 +230,9 @@ local function cell_to_string(val, col)
   end
   local s
   if type(val) == "table" then
-    -- JSON/JSONB values — compact encode. The same cell table is converted
-    -- twice (once by the column-width scan, once when its row renders), so a
-    -- weak-keyed memo collapses that to one encode per cell; the entry dies
-    -- with the response row. Measured on a 1000x6 wide-JSONB fixture in
-    -- headless nvim: plan+render 144ms -> 121ms (render 73.5 -> 60.8).
-    local cached = encoded_tables[val]
-    if cached then
-      s = cached
-    else
-      local ok, encoded = pcall(vim.json.encode, val)
-      s = ok and encoded or vim.inspect(val)
-      encoded_tables[val] = s
-    end
+    -- JSON/JSONB values — compact encode through the shared memo (measured
+    -- on a 1000x6 wide-JSONB fixture: plan+render 144ms -> 121ms).
+    s = M.encode_cell_table(val)
   elseif type(val) == "blob" then
     s = "<blob: " .. #val .. " bytes>"
   else

@@ -24,8 +24,11 @@ function M.json_pretty(val, indent)
   local pad = string.rep("  ", indent)
   local pad1 = string.rep("  ", indent + 1)
   if type(val) == "table" then
-    local is_array = #val > 0
+    -- vim.islist, not `#val > 0`: an empty JSON array decoded to {} and
+    -- pretty-printed as an object.
+    local is_array = vim.islist(val)
     if is_array then
+      if #val == 0 then return "[]" end
       local items = {}
       for _, v in ipairs(val) do
         items[#items + 1] = pad1 .. M.json_pretty(v, indent + 1)
@@ -34,7 +37,9 @@ function M.json_pretty(val, indent)
     else
       local items = {}
       for k, v in pairs(val) do
-        items[#items + 1] = pad1 .. '"' .. tostring(k) .. '": ' .. M.json_pretty(v, indent + 1)
+        local ok, key = pcall(vim.json.encode, tostring(k))
+        if not ok then key = '"' .. tostring(k) .. '"' end
+        items[#items + 1] = pad1 .. key .. ": " .. M.json_pretty(v, indent + 1)
       end
       table.sort(items)
       return "{\n" .. table.concat(items, ",\n") .. "\n" .. pad .. "}"
@@ -44,10 +49,7 @@ function M.json_pretty(val, indent)
   elseif type(val) == "boolean" then
     return tostring(val)
   elseif type(val) == "number" then
-    if val == math.floor(val) then
-      return string.format("%.0f", val)
-    end
-    return tostring(val)
+    return sql_format.format_number(val)
   else
     local ok, encoded = pcall(vim.json.encode, val)
     return ok and encoded or ('"' .. tostring(val) .. '"')
@@ -76,10 +78,7 @@ function M.pretty_print(val)
     return M.json_pretty(val), "json"
   end
   if type(val) == "number" then
-    if val == math.floor(val) then
-      return string.format("%.0f", val), "text"
-    end
-    return tostring(val), "text"
+    return sql_format.format_number(val), "text"
   end
   local s = tostring(val)
   if type(val) == "string" then
@@ -98,13 +97,9 @@ end
 --- yank path (they used to be hand-rolled twice with drifting semantics).
 local function scalar_text_of(val)
   if type(val) == "table" then
-    local ok, encoded = pcall(vim.json.encode, val)
-    return ok and encoded or vim.inspect(val)
+    return sql_format.encode_cell_table(val)
   elseif type(val) == "number" then
-    if val == math.floor(val) then
-      return string.format("%.0f", val)
-    end
-    return tostring(val)
+    return sql_format.format_number(val)
   end
   return tostring(val)
 end

@@ -56,9 +56,9 @@ local jump_to_search_match
 local function search_text_of(val)
   if val == nil or val == vim.NIL then return "" end
   if type(val) == "table" then
-    local ok, encoded = pcall(vim.json.encode, val)
-    return ok and encoded or vim.inspect(val)
+    return sql_format.encode_cell_table(val)
   end
+  if type(val) == "number" then return sql_format.format_number(val) end
   return tostring(val)
 end
 

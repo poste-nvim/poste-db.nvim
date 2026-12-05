@@ -6,6 +6,7 @@
 local D = require("poste-db.dataset")
 local config = require("poste-db.config")
 local const = require("poste-db.constants")
+local sql_format = require("poste-db.format")
 
 local M = {}
 
@@ -106,8 +107,7 @@ end
 local function export_val(v)
   if v == nil or v == vim.NIL then return "" end
   if type(v) == "table" then
-    local ok, encoded = pcall(vim.json.encode, v)
-    return ok and encoded or vim.inspect(v)
+    return sql_format.encode_cell_table(v)
   end
   -- Integral doubles in full decimal form, not tostring's %.14g: the CSV/TSV
   -- cell for an id 123456789012345 used to re-import as 123456789012340.

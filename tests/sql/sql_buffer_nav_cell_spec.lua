@@ -46,6 +46,19 @@ describe("buffer_nav_cell", function()
     assert.truthy(text:find('"a"', 1, true))
   end)
 
+  it("pretty prints an empty json array as an array, not an object", function()
+    local text, ft = cell.pretty_print("[]")
+    assert.equals("json", ft)
+    assert.equals("[]", text)
+  end)
+
+  it("escapes quotes and backslashes in pretty-printed object keys", function()
+    local text = cell.pretty_print('{"a\\"b":1}')
+    -- the key must stay valid JSON: a raw quote inside the key string broke
+    -- the whole preview's shape
+    assert.truthy(text:find('"a\\"b"', 1, true))
+  end)
+
   it("formats clipboard text", function()
     assert.equals("", cell.clipboard_text(vim.NIL))
     assert.equals("x", cell.clipboard_text("x"))
