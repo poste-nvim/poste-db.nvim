@@ -65,6 +65,19 @@ describe("format format_datetime_local", function()
     local expected = os.date("%Y-%m-%d %H:%M:%S", epoch_utc) .. ".5"
     assert.equals(expected, dt("2026-06-15T12:00:00.5+05:30"))
   end)
+
+  it("keeps a pre-1900 timestamp as written when os.time cannot represent it", function()
+    -- macOS/LuaJIT os.time answers -1 (not a raise) for fields it cannot
+    -- represent; the offset arithmetic then rendered year 1900 as 1829.
+    -- The direct call can succeed while the UTC read-back inside
+    -- local_utc_offset still fails, so the pinned invariant is: the answer
+    -- is either the untouched string or the CORRECT local conversion —
+    -- never a garbage date.
+    local wall = os.time({ year = 1900, month = 1, day = 1, hour = 0, min = 0, sec = 0 })
+    local out = dt("1900-01-01T00:00:00Z")
+    assert.is_true(out == "1900-01-01T00:00:00Z"
+      or (wall ~= -1 and out == os.date("%Y-%m-%d %H:%M:%S", wall + utc_offset())), out)
+  end)
 end)
 
 describe("format translated-SQL footnote", function()
@@ -301,6 +314,28 @@ describe("format bordered table width stability", function()
       assert.equals(border_w, width.display_width(l),
         "line " .. i .. " must be exactly the border width")
     end
+  end)
+
+  it("flattens newlines a header name or an __expr cell carries", function()
+    -- nvim_buf_set_lines raises on a replacement string with newlines, and
+    -- the raise drops the whole panel. cell_to_string flattens ordinary
+    -- cells, but its __expr: branch returned early and header names never
+    -- passed through it at all.
+    local layout = sql_format.plan_resultset_layout({
+      type = "resultset",
+      total_rows = 1,
+      results = { {
+        columns = { { name = "a\nb" }, { name = "expr" } },
+        rows = { { "x", "__expr:foo\nbar" } },
+      } },
+    })
+    local lines = sql_format.render_page(layout, 1, 50)
+    local buf = vim.api.nvim_create_buf(false, true)
+    local ok, err = pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, lines)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.is_true(ok, tostring(err))
+    assert.truthy(table.concat(lines, "\n"):find("a⏎b", 1, true))
+    assert.truthy(table.concat(lines, "\n"):find("foo⏎bar", 1, true))
   end)
 
   it("closes every data row with a right border beneath the border line", function()

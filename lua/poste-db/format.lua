@@ -94,7 +94,11 @@ local function local_utc_offset(at)
   at = at or os.time()
   local t = os.date("!*t", at)
   t.isdst = nil
-  return at - os.time(t)
+  local back = os.time(t)
+  -- os.time answers -1 (not a raise) for fields it cannot represent; an
+  -- offset built from that sentinel is garbage.
+  if back == -1 then return nil end
+  return at - back
 end
 
 --- Convert a datetime string to local timezone for display.
@@ -133,10 +137,16 @@ local function format_datetime_local(s)
   -- local time on its own — adding the offset here as well double-counted it.
   local ok, result = pcall(function()
     local wall = os.time({ year = y, month = mo, day = d, hour = h, min = mi, sec = sec })
-    local utc_epoch = wall + local_utc_offset(wall) - tz_off
+    -- Pre-1900 fields: macOS/LuaJIT os.time returns -1 rather than raising,
+    -- and the arithmetic then rendered a silently wrong date (year 1900
+    -- showed as 1829). Keep the string as written instead.
+    if wall == -1 then return nil end
+    local off = local_utc_offset(wall)
+    if not off then return nil end
+    local utc_epoch = wall + off - tz_off
     return os.date("%Y-%m-%d %H:%M:%S", utc_epoch)
   end)
-  if not ok then return s end
+  if not ok or not result then return s end
   return result .. (fraction or "")
 end
 
@@ -155,15 +165,17 @@ end
 
 function M.format_number(val)
   if type(val) ~= "number" then return tostring(val) end
-  if val == math.floor(val) and math.abs(val) < 1e15 then
+  -- Doubles hold integers exactly up to 2^53; bigints beyond that arrive as
+  -- strings (the binary's contract), so every integral double is an honest
+  -- integer and keeps full decimal form — a 16-digit id rendered as %.6g
+  -- rounded the key the user copies.
+  if val == math.floor(val) and math.abs(val) <= 2 ^ 53 then
     return string.format("%.0f", val)
   end
-  -- Every double at or above 1e15 in magnitude is integer-valued, so the
-  -- branch above already took every honest integer; what still falls through
-  -- is ±inf and magnitudes whose %f form is the FULL expansion — a Float64
-  -- 1e300 printed ~300 digits and blew the column width up with it.
-  -- Scientific form is the honest display past the exact-integer range.
-  if math.abs(val) >= 1e15 then
+  -- Past the exact-integer range: ±inf and magnitudes whose %f form is the
+  -- FULL expansion — a Float64 1e300 printed ~300 digits and blew the column
+  -- width up with it. Scientific form is the honest display there.
+  if math.abs(val) > 2 ^ 53 then
     return string.format("%.6g", val)
   end
   if val ~= 0 and math.abs(val) < 0.0001 then
@@ -207,7 +219,8 @@ local function cell_to_string(val, col)
     return "<auto>"
   end
   if type(val) == "string" and val:match("^__expr:") then
-    return val:match("^__expr:(.*)$")
+    local expr = val:match("^__expr:(.*)$")
+    return (expr:gsub("\r\n", "⏎"):gsub("\n", "⏎"):gsub("\r", "⏎"))
   end
   if val == vim.NIL or val == nil then
     if col and col.default then
@@ -480,9 +493,19 @@ end
 --- measures fine and then raises on `..` (and `displaywidth` would have
 --- spelled it "vim.NIL" even if it had not). One name for the whole row.
 local function cell_text(v)
-  if type(v) == "string" then return v end
-  if v == nil or v == vim.NIL then return "" end
-  return tostring(v)
+  local s
+  if type(v) == "string" then
+    s = v
+  elseif v == nil or v == vim.NIL then
+    s = ""
+  else
+    s = tostring(v)
+  end
+  -- The last gate before nvim_buf_set_lines: a raw newline here is the
+  -- "replacement string contains newlines" raise that drops the whole
+  -- panel. cell_to_string flattens ordinary cells, but its __expr: branch
+  -- returns early and header names never pass through it at all.
+  return (s:gsub("\r\n", "⏎"):gsub("\n", "⏎"):gsub("\r", "⏎"))
 end
 
 local function data_row(cells, widths, numeric_cols)

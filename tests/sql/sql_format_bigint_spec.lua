@@ -149,10 +149,14 @@ describe("format bigint precision", function()
   end)
 
   it("renders magnitudes past the exact-integer range in scientific form", function()
-    -- a Float64 1e300 fell through the <1e15 integer gate into %f and
+    -- a Float64 1e300 fell through the integer gate into %f and
     -- printed the ~300-digit full expansion, blowing the column width
     assert.equals("1e+300", format.format_number(1e300))
-    assert.equals("1.5e+15", format.format_number(1.5e15))
+    -- integral doubles are exact up to 2^53: a 16-digit id keeps full
+    -- decimal form (the %.6g answer rounded the key the user copies)
+    assert.equals("1500000000000000", format.format_number(1.5e15))
+    assert.equals("9007199254740992", format.format_number(2 ^ 53))
+    assert.equals("1e+16", format.format_number(1e16))
     -- infinity shortens too (it read "inf" before and still does)
     assert.equals("inf", format.format_number(math.huge))
     assert.equals("nan", format.format_number(0 / 0))

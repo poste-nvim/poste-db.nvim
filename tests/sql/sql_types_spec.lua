@@ -28,6 +28,17 @@ describe("types is_numeric", function()
     assert.is_true(types.is_numeric(""))
   end)
 
+  it("says no to names with no letter-leading root", function()
+    -- PG array typnames (_text), quoted internal names ("char") and
+    -- digit-leading spellings have no root word: the permissive case is the
+    -- EMPTY type only. `root == nil or …` read them all as numeric, so a
+    -- digit string into a _text column went out unquoted — and is_integer
+    -- already said no, breaking the two classifiers' agreement contract.
+    for _, t in ipairs({ "_text", "_int4", '"char"', "123" }) do
+      assert.is_false(types.is_numeric(t), t)
+    end
+  end)
+
   it("pins the limit of the root-word lookup: int4range reads as numeric", function()
     -- the root ends at the first digit, so `int4range` matches `int`. Nothing
     -- can be corrupted by it: a digit cell is not a range, so the INSERT fails

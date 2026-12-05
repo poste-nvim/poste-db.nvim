@@ -33,7 +33,12 @@ local NUMERIC = vim.tbl_extend("force", INTEGER, {
 function M.is_numeric(ctype)
   if ctype == "" then return true end
   local root = ctype:match("^%a[%a_]*")
-  return root == nil or NUMERIC[root] == true
+  -- A name with no letter-leading root (`_text`, `"char"`, a digit-leading
+  -- spelling) is NOT numeric: the permissive case is the empty type only.
+  -- `root == nil or …` answered numeric for PG array typnames, so a digit
+  -- string into a `_text` column went out unquoted — and disagreed with
+  -- is_integer, whose contract demands the two classifiers align.
+  return root ~= nil and NUMERIC[root] == true
 end
 
 -- ClickHouse wraps a type in modifiers that say nothing about what it holds:
