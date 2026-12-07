@@ -47,6 +47,24 @@ describe("poste-db.ai.commands", function()
     assert.are.equal("my-blog", got[1].label)
   end)
 
+  it("skips connection records with a null or non-string name", function()
+    connections.list_connections = function(cb)
+      cb({
+        { name = vim.NIL, dialect = "mysql" },
+        { name = 42, dialect = "mysql" },
+        { name = "ok", dialect = vim.NIL, host = 7, path = vim.NIL },
+        nil,
+      })
+    end
+    local got = nil
+    assert.has_no.errors(function()
+      commands._test.complete_connections("", nil, function(items) got = items end)
+    end)
+    assert.are.equal(1, #got)
+    assert.are.equal("ok", got[1].label)
+    assert.are.equal("", got[1].description)
+  end)
+
   it("builds database candidates for the scoped connection", function()
     local seen = {}
     async.run_introspect = function(conn, kind, _s, _t, _db, cb)

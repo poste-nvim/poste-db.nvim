@@ -7,6 +7,7 @@
 --- execution target (ai/actions.lua resolve_target).
 
 local notify = require("poste-db.notify")
+local util = require("poste-db.util")
 local M = {}
 
 --- Databases hidden from /databases (same skip list as the db browser).
@@ -26,14 +27,21 @@ function M.complete_connections(prefix, _scope, cb)
     local items = {}
     local prefix_l = prefix:lower()
     for _, c in ipairs(list or {}) do
-      local desc = c.dialect or ""
-      if c.host and c.host ~= "" then
-        desc = desc .. " " .. c.host
-      elseif c.path and c.path ~= "" then
-        desc = desc .. " " .. c.path
-      end
-      if c.name:lower():sub(1, #prefix) == prefix_l then
-        items[#items + 1] = { label = c.name, description = desc }
+      -- A record missing a name cannot be completed, and a decoded null is
+      -- truthy: `or ""`/`:lower()` would raise on it.
+      local name = type(c) == "table" and util.named(c.name) or nil
+      if name then
+        local desc = util.named(c.dialect) or ""
+        local host = util.named(c.host)
+        local path = util.named(c.path)
+        if host then
+          desc = desc .. " " .. host
+        elseif path then
+          desc = desc .. " " .. path
+        end
+        if name:lower():sub(1, #prefix) == prefix_l then
+          items[#items + 1] = { label = name, description = desc }
+        end
       end
     end
     cb(items)
@@ -58,9 +66,10 @@ function M.complete_databases(prefix, scope, cb)
     local prefix_l = prefix:lower()
     if type(parsed) == "table" and type(parsed.items) == "table" then
       for _, item in ipairs(parsed.items) do
-        if type(item) == "table" and item.name and not SKIP_DATABASES[item.name]
-          and item.name:lower():sub(1, #prefix) == prefix_l then
-          items[#items + 1] = { label = item.name, description = conn }
+        local name = type(item) == "table" and util.named(item.name) or nil
+        if name and not SKIP_DATABASES[name]
+          and name:lower():sub(1, #prefix) == prefix_l then
+          items[#items + 1] = { label = name, description = conn }
         end
       end
     end
