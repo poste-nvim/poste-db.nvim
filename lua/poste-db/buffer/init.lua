@@ -691,6 +691,16 @@ function M.render_dataset(lines, meta, opts)
       end
     end
     if data then
+      -- `data` may come straight from `vim.json.decode` of the last response
+      -- (below): its `results` list can be `[null]` / `[42]`, which the nav
+      -- cell, sort and filter readers index as `res.rows`. Normalize those
+      -- two levels here, at the single store, so every reader is safe.
+      local util = require("poste-db.util")
+      local results = {}
+      for i, raw_res in ipairs(util.list(data.results)) do
+        results[i] = util.result_entry(raw_res)
+      end
+      data.results = results
       tab.data = data
       sql_state.last_dataset = data
     end
