@@ -692,13 +692,20 @@ function M.render_dataset(lines, meta, opts)
     end
     if data then
       -- `data` may come straight from `vim.json.decode` of the last response
-      -- (below): its `results` list can be `[null]` / `[42]`, which the nav
-      -- cell, sort and filter readers index as `res.rows`. Normalize those
-      -- two levels here, at the single store, so every reader is safe.
+      -- (below): its `results` list, `res.rows` list and the rows themselves
+      -- can be `[null]` / `[42]`, which the nav cell, sort and filter readers
+      -- index. Normalize every level here, at the single store, so each
+      -- reader does not need its own armor.
       local util = require("poste-db.util")
       local results = {}
       for i, raw_res in ipairs(util.list(data.results)) do
-        results[i] = util.result_entry(raw_res)
+        local res = util.result_entry(raw_res)
+        res.columns = util.list(res.columns)
+        res.rows = util.list(res.rows)
+        for j = 1, #res.rows do
+          if type(res.rows[j]) ~= "table" then res.rows[j] = {} end
+        end
+        results[i] = res
       end
       data.results = results
       tab.data = data

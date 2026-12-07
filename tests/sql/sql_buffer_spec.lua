@@ -173,3 +173,44 @@ describe("buffer autocmd lifecycle", function()
     assert.equals(winclose_before - 1, #vim.api.nvim_get_autocmds({ event = "WinClosed" }))
   end)
 end)
+
+describe("buffer dataset store normalization", function()
+  before_each(function()
+    buffer._test.reset()
+  end)
+
+  after_each(function()
+    buffer.close()
+    buffer._test.reset()
+  end)
+
+  it("normalizes results, columns, rows and row elements at the store", function()
+    -- The store is the one seam every nav/sort/filter reader shares, so the
+    -- armor belongs here: a decoded `"results": [null]`, `"rows": 42` or a
+    -- `rows: [null]` element otherwise raised as `#rows` / `res.rows[i][j]`.
+    local state = require("poste-db.state")
+    state.last_response = { body = vim.json.encode({
+      type = "resultset",
+      results = {
+        vim.NIL,
+        { columns = vim.NIL, rows = 42 },
+        { columns = { { name = "id" } }, rows = { vim.NIL, { 1 } } },
+      },
+    }) }
+    buffer.render_dataset({ "id", "1" }, {
+      type = "resultset", row_count = 1, columns = { { name = "id" } }, data_start_line = 1,
+    }, { layout = { rows = {}, columns = { { name = "id" } } } })
+
+    local data = D.T().data
+    assert.are.equal(3, #data.results)
+    for _, res in ipairs(data.results) do
+      assert.is_table(res)
+      assert.is_table(res.columns)
+      assert.is_table(res.rows)
+      for _, row in ipairs(res.rows) do assert.is_table(row) end
+    end
+    assert.same({}, data.results[1].rows)
+    assert.are.equal("id", data.results[3].columns[1].name)
+    state.last_response = nil
+  end)
+end)
