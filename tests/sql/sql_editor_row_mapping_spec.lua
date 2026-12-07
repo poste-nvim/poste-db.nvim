@@ -441,6 +441,25 @@ describe("editor edits address source rows", function()
     assert.equals([[UPDATE "users" SET "name" = 'CURRENT_TIMESTAMP' WHERE "id" = 1;]],
       stmts[1].sql)
   end)
+
+  -- `col_meta.name` is wire data on a malformed envelope: a decoded null is
+  -- truthy, so `col.name or "value"` kept it and the prompt concatenation
+  -- raised before the handler could open — every edit on that dataset failed.
+  it("opens the editor with a placeholder name when the column has none", function()
+    install_tab(1, identity(60))
+    tab.layout.columns[2].name = vim.NIL
+    local prompts = {}
+    local answer
+    vim.ui.input = function(opts, cb)
+      prompts[#prompts + 1] = opts.prompt
+      answer = cb
+    end
+    state.cell.row, state.cell.col = 1, 2
+    assert.has_no.errors(nav.edit_cell)
+    assert.equals("value: ", prompts[1])
+    answer("edited")
+    assert.equals("edited", tab.layout.rows[1][2])
+  end)
 end)
 
 ---------------------------------------------------------------------------

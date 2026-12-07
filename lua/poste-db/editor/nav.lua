@@ -4,6 +4,7 @@
 local cell = require("poste-db.editor.cell")
 local const = require("poste-db.constants")
 local notify = require("poste-db.notify")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -276,6 +277,14 @@ end
 --- wants a leading digit.
 local DATETIME_EXPR = "CURRENT_TIMESTAMP"
 
+--- A column's display name for the edit prompts. `col.name` is wire data: a
+--- null is truthy and `or "value"` kept it, so the prompt concatenation
+--- raised before any handler ran; a non-string would do the same.
+local function column_label(col_meta)
+  if type(col_meta) ~= "table" then return "value" end
+  return util.named(col_meta.name) or "value"
+end
+
 local function as_datetime_expr(input)
   if not input then return nil end
   if input:upper():match("^%s*(%S+)%s*$") == DATETIME_EXPR then
@@ -287,7 +296,7 @@ end
 function cell_editors.boolean(tab, row_idx, col_idx, col_meta, old_val)
   local choices = { "(NULL)", "true", "false" }
   vim.ui.select(choices, {
-    prompt = col_meta.name or "value",
+    prompt = column_label(col_meta),
     format_item = function(item) return item end,
   }, function(choice)
     if not choice then return end
@@ -316,7 +325,7 @@ function cell_editors.datetime(tab, row_idx, col_idx, col_meta, old_val)
   end
   table.insert(choices, "Custom…")
   vim.ui.select(choices, {
-    prompt = (col_meta.name or "value") .. " (" .. (col_meta.ctype or "") .. ")",
+    prompt = column_label(col_meta) .. " (" .. (util.named(col_meta.ctype) or "") .. ")",
     format_item = function(item) return item end,
   }, function(choice)
     if not choice or choice == "(NULL)" then
@@ -331,7 +340,7 @@ function cell_editors.datetime(tab, row_idx, col_idx, col_meta, old_val)
       -- the one being changed invisible
       local has_value = old_val ~= nil and old_val ~= vim.NIL
       vim.ui.input({
-        prompt = (col_meta.name or "value") .. ": ",
+        prompt = column_label(col_meta) .. ": ",
         default = has_value and tostring(old_val) or now,
       }, function(input)
         apply_typed_edit(tab, row_idx, col_idx, col_meta, old_val,
@@ -370,7 +379,7 @@ function cell_editors.enum(tab, row_idx, col_idx, col_meta, old_val)
   end
   table.insert(choices, { value = vim.NIL, display = "(NULL)" })
   vim.ui.select(choices, {
-    prompt = (col_meta.name or "value") .. "  (i=insert, ENTER=confirm)",
+    prompt = column_label(col_meta) .. "  (i=insert, ENTER=confirm)",
     format_item = function(item) return item.display end,
   }, function(choice)
     if not choice then return end
@@ -392,7 +401,7 @@ function cell_editors.text(tab, row_idx, col_idx, col_meta, old_val)
     end
   end
   vim.ui.input({
-    prompt = (col_meta.name or "value") .. ": ",
+    prompt = column_label(col_meta) .. ": ",
     default = initial_text,
   }, function(input)
     apply_typed_edit(tab, row_idx, col_idx, col_meta, old_val, input)
