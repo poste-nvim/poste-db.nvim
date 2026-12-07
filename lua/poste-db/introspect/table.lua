@@ -76,7 +76,7 @@ function M.show_table_ddl(conn, db, cword, show_float, schema)
   if schema and schema ~= vim.NIL and schema ~= "" then
     local cc = connections.get_connection_config(conn)
     local dialect = cc and cc.dialect or ""
-    if dialect == "mysql" or dialect == "mariadb" then
+    if const.is_mysql(dialect) then
       db = schema
     else
       table.insert(args, "--schema")

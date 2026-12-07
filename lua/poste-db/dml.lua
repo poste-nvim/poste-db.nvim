@@ -1,6 +1,7 @@
 local M = {}
 local ident = require("poste-db.ident")
 local types = require("poste-db.types")
+local const = require("poste-db.constants")
 
 local function quote_schema(schema, dialect)
   if not schema or schema == "" then return "" end
@@ -68,7 +69,7 @@ local function quote_val(val, dialect, allow_expr, col_type)
       -- above 2^63-1 came back as 9223372036854775807).
       return val
     end
-    if dialect == "mysql" or dialect == "mariadb" then
+    if const.is_mysql(dialect) then
       -- The T→space rewrite exists because a DATETIME cell arrives from the
       -- binary as `2024-01-01T10:00:00Z` while MySQL stores
       -- `2024-01-01 10:00:00` — a round-trip for the column's own spelling.
@@ -209,7 +210,7 @@ function M.generate_insert(schema, table_name, columns, row_values, dialect, all
   if #col_parts == 0 then
     local target = "INSERT INTO " .. quote_schema(schema, dialect)
       .. ident.quote(table_name, dialect)
-    if dialect == "mysql" or dialect == "mariadb" then
+    if const.is_mysql(dialect) then
       return target .. " () VALUES ();"
     end
     if dialect == "postgres" or dialect == "sqlite" or dialect == "mssql" then

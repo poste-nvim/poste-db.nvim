@@ -3,6 +3,7 @@
 
 local util = require("poste-db.util")
 local notify = require("poste-db.notify")
+local const = require("poste-db.constants")
 local M = {}
 
 local state = nil
@@ -82,7 +83,7 @@ local function build_pk_query(dialect, table_name, db, schema)
   local template = METADATA_QUERIES.primary_keys[dialect]
   if not template then return nil end
   local safe_table = table_name:gsub("'", "''")
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     local sql = string.format(template, safe_table)
     if db and db ~= "" then
       sql = sql .. string.format(" AND c.TABLE_SCHEMA = '%s'", db:gsub("'", "''"))
@@ -114,7 +115,7 @@ local function build_enum_query(dialect, table_name, db)
   local template = METADATA_QUERIES.enums[dialect]
   if not template then return nil end
   local safe_table = table_name:gsub("'", "''")
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     local sql = string.format(template, safe_table)
     if db and db ~= "" then
       sql = sql .. string.format(" AND TABLE_SCHEMA = '%s'", db:gsub("'", "''"))
@@ -182,7 +183,7 @@ end
 --- @return table map column name -> { default = any, pk = boolean }
 local function parse_pk_results(body, dialect)
   local meta = {}
-  local is_pk_col_idx = ((dialect == "mysql" or dialect == "mariadb") and 4) or 3
+  local is_pk_col_idx = (const.is_mysql(dialect) and 4) or 3
   for _, res in ipairs(util.list(body.results)) do
     if res.rows then
       for _, row in ipairs(res.rows) do
@@ -282,7 +283,7 @@ end
 
 --- @return table map column name (mysql) or type name (postgres) -> string[]
 local function parse_enum_results(body, dialect)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     return parse_mysql_enum_body(body)
   elseif dialect == "postgres" then
     return parse_postgres_enum_body(body)

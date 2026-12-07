@@ -8,6 +8,7 @@ local util = require("poste-db.db_browser.util")
 local core_util = require("poste-db.util")
 local compat = require("poste-db.compat")
 local notify = require("poste-db.db_browser.notify")
+local const = require("poste-db.constants")
 
 local HEADER_LINES = icons.HEADER_LINES
 local M = {}
@@ -339,7 +340,7 @@ function M.set_default(node, context)
   elseif node.node_type == "schema" then
     if dialect == "postgres" then
       table.insert(lines, "SET search_path TO " .. ident.quote(node.name, dialect) .. ";")
-    elseif dialect == "mysql" or dialect == "mariadb" then
+    elseif const.is_mysql(dialect) then
       table.insert(lines, "USE " .. ident.quote(node.name, dialect) .. ";")
     else
       table.insert(lines, "-- schema: " .. node.name)

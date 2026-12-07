@@ -9,6 +9,7 @@
 --- assert them without a live connection.
 local sql_conn = require("poste-db.db_browser.sql_conn")
 local ident = require("poste-db.ident")
+local const = require("poste-db.constants")
 
 local M = {}
 
@@ -36,7 +37,7 @@ end
 ---@param dialect string postgres|mysql|mariadb|sqlite
 ---@return string|nil sql (nil = dialect unsupported)
 function M.list_objects_sql(dialect)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     return "SELECT TABLE_NAME AS name, TABLE_TYPE AS type"
       .. " FROM information_schema.TABLES"
       .. " WHERE TABLE_SCHEMA = DATABASE()"
@@ -65,7 +66,7 @@ end
 ---@param dialect string
 ---@return string|nil sql (nil = none possible, e.g. unsupported dialect)
 function M.trigger_defs_sql(dialect)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     return "SELECT TRIGGER_NAME AS name, ACTION_TIMING AS timing,"
       .. " EVENT_MANIPULATION AS event_type, EVENT_OBJECT_TABLE AS table_name,"
       .. " ACTION_STATEMENT AS stmt"
@@ -89,7 +90,7 @@ end
 --- SQL listing user-defined procedures/functions (names + kinds).
 ---@return string|nil sql (nil = dialect has none, e.g. sqlite)
 function M.routine_names_sql(dialect)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     return "SELECT ROUTINE_NAME AS name, ROUTINE_TYPE AS rtype"
       .. " FROM information_schema.ROUTINES"
       .. " WHERE ROUTINE_SCHEMA = DATABASE()"
@@ -110,7 +111,7 @@ end
 --- proname alone otherwise, so two schemas holding a same-named function
 --- delivered whichever ORDER BY chose first.
 function M.routine_def_sql(dialect, name, rtype, schema)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     local kind = (rtype == "PROCEDURE") and "PROCEDURE" or "FUNCTION"
     return "SHOW CREATE " .. kind .. " " .. ident.quote(name, dialect)
   elseif dialect == "postgres" then
@@ -129,7 +130,7 @@ end
 --- `schema` (optional) scopes the postgres lookup the same way: without it
 --- the name matched across ALL schemas, public first.
 function M.view_definition_sql(dialect, name, schema)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     return "SHOW CREATE VIEW " .. ident.quote(name, dialect)
   elseif dialect == "postgres" then
     return "SELECT pg_get_viewdef(c.oid, true)::text AS body"
@@ -150,7 +151,7 @@ end
 
 --- SQL returning {name, [schema], bytes} rows for size estimation.
 function M.sizes_sql(dialect)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     return "SELECT TABLE_NAME AS name,"
       .. " COALESCE(DATA_LENGTH + INDEX_LENGTH, 0) AS bytes"
       .. " FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
@@ -254,7 +255,7 @@ end
 ---                   pg/sqlite {name, def}
 ---@return string sql
 function M.compose_trigger_sql(dialect, trig)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     -- ident.quote, not bare interpolation: a trigger or table whose name
     -- contains a backtick (legal when quoted) doubled it on the way into the
     -- catalog and must double it again on the way out — `` `a`b` `` is a

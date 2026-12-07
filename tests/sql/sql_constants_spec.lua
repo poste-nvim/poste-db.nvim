@@ -137,6 +137,14 @@ describe("constants helpers", function()
     assert.is_nil(const.normalize_dialect(nil))
   end)
 
+  it("is_mysql follows aliases, not just the two base spellings", function()
+    assert.is_true(const.is_mysql("mysql"))
+    assert.is_true(const.is_mysql("mariadb"))
+    assert.is_true(const.is_mysql("tidb"), "an alias the raw two-string test missed")
+    assert.is_false(const.is_mysql("postgres"))
+    assert.is_false(const.is_mysql(nil))
+  end)
+
   it("every alias maps to a supported base dialect", function()
     for alias, base in pairs(const.DIALECT_ALIASES) do
       assert.is_true(const.SUPPORTED_DIALECTS[base] == true,

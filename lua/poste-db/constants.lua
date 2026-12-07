@@ -152,6 +152,16 @@ function M.dotted_prefix_is_database(dialect)
   return base == "mysql" or base == "clickhouse"
 end
 
+--- True when the dialect is MySQL or one of its aliases (MariaDB, TiDB, …).
+--- Thirteen modules spelled `dialect == "mysql" or dialect == "mariadb"`,
+--- which silently missed the other aliases DIALECT_ALIASES maps to mysql;
+--- comparing through normalize_dialect is the single-source form.
+--- @param dialect any
+--- @return boolean
+function M.is_mysql(dialect)
+  return M.normalize_dialect(dialect) == "mysql"
+end
+
 --- Connection URL scheme prefixes → base dialect, ordered, first match wins
 --- (the prefixes are mutually exclusive, so the order is not load-bearing —
 --- but it is the order the Rust mirror reads too).

@@ -3,6 +3,7 @@
 --- no IO, no dialogs, directly unit-testable.
 local ident = require("poste-db.ident")
 local verdict = require("poste-db.verdict")
+local const = require("poste-db.constants")
 
 local quote = ident.quote
 local quote_ref = ident.quote_ref
@@ -56,7 +57,7 @@ function M.check_result_error(decoded)
 end
 
 function M.extract_schema_from_ddl(ddl, table_name, dialect)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     return nil
   end
   -- The table name is data, not a pattern. Splicing it into the match let a
@@ -163,7 +164,7 @@ end
 --- reported *every* candidate name as taken — the auto-suffix loop never
 --- terminated.
 function M.dialect_table_exists_sql(dialect, schema, name)
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     -- information_schema (not SHOW TABLES) so views collide correctly too.
     return "SELECT TABLE_NAME FROM information_schema.TABLES"
       .. " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = "
@@ -218,7 +219,7 @@ function M.rename_routine_in_def(dialect, def, src, tgt)
   local kw_pos = routine_kw_pos(upper)
   if not kw_pos then return def end
 
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     -- `quote` spells an inner backtick the doubled way SHOW CREATE does, so a
     -- name carrying one is found rather than silently kept.
     local quoted_src = quote(src, dialect)

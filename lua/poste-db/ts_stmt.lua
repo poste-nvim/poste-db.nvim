@@ -583,7 +583,7 @@ function M.find_error_nodes(buf, dialect)
     -- MySQL/MariaDB legally allow unquoted identifiers beginning with a digit
     -- (as long as they aren't solely digits), so the digit fragment is not
     -- an error for them. PostgreSQL/SQLite require quoting — keep the error.
-    if (dialect == "mysql" or dialect == "mariadb") and text:match("^%d+$") then
+    if const.is_mysql(dialect) and text:match("^%d+$") then
       -- The fragment is only part of an identifier when it runs directly
       -- into more identifier characters (`234_tablename`); whitespace means
       -- a standalone all-digit table name, which MySQL also rejects.
@@ -606,7 +606,7 @@ function M.find_error_nodes(buf, dialect)
     -- accepts as quoted strings (`INTERVAL '7' DAY`): `INTERVAL 7 DAY` and
     -- `INTERVAL (expr) UNIT` forms are legal MySQL/MariaDB date arithmetic.
     -- Keep the error for dialects that require the quoted form (postgres, sqlite).
-    if (dialect == "mysql" or dialect == "mariadb")
+    if const.is_mysql(dialect)
       and upper:match("^INTERVAL") then
       goto continue
     end
@@ -622,7 +622,7 @@ function M.find_error_nodes(buf, dialect)
 
     -- Filter MySQL/MariaDB GROUP_CONCAT ... SEPARATOR which the parser
     -- does not recognize (`... SEPARATOR '-'`). SEPARATOR is MySQL-specific.
-    if (dialect == "mysql" or dialect == "mariadb")
+    if const.is_mysql(dialect)
       and upper:match("^SEPARATOR%s+") then
       goto continue
     end
@@ -666,7 +666,7 @@ function M.find_error_nodes(buf, dialect)
   -- the grammar closes the statement at `LIMIT <offset>` and strands a
   -- top-level ERROR sibling `, <count>`. PostgreSQL/MSSQL reject the comma
   -- form — keep the error there (and when the dialect is unknown).
-  if (dialect == "mysql" or dialect == "mariadb" or dialect == "sqlite" or dialect == "clickhouse")
+  if (const.is_mysql(dialect) or dialect == "sqlite" or dialect == "clickhouse")
     and is_limit_comma_fragment(node, buf) then
     goto continue
   end
@@ -728,7 +728,7 @@ function M.find_error_nodes(buf, dialect)
     -- output). It is stripped by the client and never sent to the server,
     -- so a residual `\G` (or a `posts\G` fragment on parsers that merge
     -- it into the statement) is not a SQL error.
-    if (dialect == "mysql" or dialect == "mariadb")
+    if const.is_mysql(dialect)
       and upper:match("\\[Gg]$") then
       goto continue
     end
@@ -736,14 +736,14 @@ function M.find_error_nodes(buf, dialect)
     -- Filter MySQL/MariaDB SHOW statements the grammar doesn't know
     -- (SHOW TABLE STATUS, SHOW COLUMNS, SHOW DATABASES, ...). Only a few
     -- forms (SHOW CREATE ...) are recognized.
-    if (dialect == "mysql" or dialect == "mariadb")
+    if const.is_mysql(dialect)
       and upper:match("^SHOW[%s;]") then
       goto continue
     end
 
     -- CHECKSUM TABLE is a MySQL/MariaDB maintenance statement with its own
     -- result set; tree-sitter-sql leaves the whole table list as one ERROR.
-    if (dialect == nil or dialect == "mysql" or dialect == "mariadb")
+    if (dialect == nil or const.is_mysql(dialect))
       and is_checksum_table(text) then
       goto continue
     end
@@ -767,7 +767,7 @@ function M.find_error_nodes(buf, dialect)
 
     -- Filter MySQL/MariaDB CREATE OR REPLACE TABLE, which tree-sitter-sql
     -- does not recognize (the grammar only knows `CREATE [TEMPORARY] TABLE`).
-    if (dialect == "mysql" or dialect == "mariadb")
+    if const.is_mysql(dialect)
       and upper:match("^CREATE%s+OR%s+REPLACE") then
       goto continue
     end
@@ -776,7 +776,7 @@ function M.find_error_nodes(buf, dialect)
     -- grammar only knows the parenthesized column-definition form. Unknown
     -- dialect is safe here because the anchored bare-LIKE shape is the MySQL
     -- form; an explicit non-MySQL dialect still reports it.
-    if (dialect == nil or dialect == "mysql" or dialect == "mariadb")
+    if (dialect == nil or const.is_mysql(dialect))
       and is_create_table_like(text) then
       goto continue
     end

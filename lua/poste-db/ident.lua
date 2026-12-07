@@ -1,3 +1,5 @@
+local const = require("poste-db.constants")
+
 local M = {}
 
 --- Read `name` as an identifier's text. Absent (nil, or a decoded JSON null —
@@ -17,7 +19,7 @@ end
 
 --- One identifier, in the dialect's own quoting, with nothing left to split.
 local function quote_one(name, dialect)
-  if dialect == "mysql" or dialect == "mariadb" or dialect == "clickhouse" then
+  if const.is_mysql(dialect) or dialect == "clickhouse" then
     return "`" .. name:gsub("`", "``") .. "`"
   end
   if dialect == "mssql" then
@@ -200,7 +202,7 @@ function M.quote_literal(val, dialect)
   -- Backslash dialects: MySQL/MariaDB and ClickHouse both treat `\` as an
   -- escape character inside single-quoted literals — a raw `\` in the value
   -- would swallow the next char (e.g. `a\b` reads as `a` + backspace).
-  if dialect == "mysql" or dialect == "mariadb" or dialect == "clickhouse" then
+  if const.is_mysql(dialect) or dialect == "clickhouse" then
     s = s:gsub("\\", "\\\\")
   end
   return "'" .. s .. "'"

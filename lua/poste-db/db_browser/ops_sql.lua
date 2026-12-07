@@ -5,6 +5,7 @@ local ident = require("poste-db.ident")
 local core_util = require("poste-db.util")
 local notify = require("poste-db.db_browser.notify")
 local util = require("poste-db.db_browser.util")
+local const = require("poste-db.constants")
 
 local M = {}
 
@@ -210,7 +211,7 @@ function M.build_alter_column_sql(table_node, node, values, dialect)
       table.insert(lines, "COMMENT ON COLUMN " .. table_ref .. "." .. col_ref .. " IS " .. ident.quote_literal(comment_val, dialect) .. ";")
     end
     return lines
-  elseif dialect == "mysql" or dialect == "mariadb" then
+  elseif const.is_mysql(dialect) then
     local parts = { "ALTER TABLE " .. table_ref .. " MODIFY COLUMN " .. col_ref .. " " .. col_type }
     if not nullable then table.insert(parts, " NOT NULL") end
     -- MODIFY COLUMN redefines the column whole: omitting the DEFAULT clause

@@ -2,6 +2,7 @@ local forms_advanced = require("poste-db.db_browser.forms_advanced")
 local ident = require("poste-db.ident")
 local util = require("poste-db.db_browser.util")
 local notify = require("poste-db.db_browser.notify")
+local const = require("poste-db.constants")
 
 local M = {}
 
@@ -58,7 +59,7 @@ local function build_sections(dialect)
     { key = "name", label = "Name", kind = "text", value = "" },
   }
 
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     local charset_choices = { "utf8", "utf8mb4", "latin1", "ascii", "utf16" }
     local collation_choices = {
       "utf8_general_ci", "utf8_unicode_ci", "utf8mb4_general_ci",
@@ -96,7 +97,7 @@ local function generate_sql(fields, dialect)
   if not fields.name or fields.name == "" then
     return { "--- Enter a database name ---" }
   end
-  if dialect == "mysql" or dialect == "mariadb" then
+  if const.is_mysql(dialect) then
     return { mysql_create_database(fields, dialect) }
   end
   return { postgres_create_database(fields, dialect) }
