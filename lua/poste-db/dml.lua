@@ -18,6 +18,23 @@ local function bare_numeric_literal(s)
     or s:match("^%-?%d+%.%d*[1-9]$") ~= nil
 end
 
+--- Replace non-finite numbers (the `inf`/`-inf`/`nan` a decoded JSON cell can
+--- carry from `1e999`) with the strings `vim.json.encode` accepts. Without
+--- this the encode raised and the caller silently wrote SQL NULL, so a cell
+--- the user typed as `{"x":1e999}` became `NULL` instead of losing only its
+--- Infinity-ness. A table/array is walked; any other value is returned as-is.
+local function json_safe(val)
+  if type(val) == "number" then
+    if not ident.is_non_finite(val) then return val end
+    if val ~= val then return "NaN" end
+    return val == math.huge and "Infinity" or "-Infinity"
+  end
+  if type(val) ~= "table" then return val end
+  local out = {}
+  for k, v in pairs(val) do out[k] = json_safe(v) end
+  return out
+end
+
 --- quote a value as a SQL literal. `allow_expr` opens the `__expr:` escape
 --- hatch (the value is emitted as RAW SQL). That hatch is an EDITOR feature
 --- — the user typed it deliberately into the cell editor — so it defaults to
@@ -92,6 +109,13 @@ local function quote_val(val, dialect, allow_expr, col_type)
     local ok, encoded = pcall(vim.json.encode, val)
     if ok then
       return ident.quote_literal(encoded, dialect)
+    end
+    -- A decoded JSON cell can hold Infinity/NaN (from `1e999`), which
+    -- `vim.json.encode` refuses. Re-encode with those leaves spelled as
+    -- strings instead of writing NULL over the user's value.
+    local ok_safe, encoded_safe = pcall(vim.json.encode, json_safe(val))
+    if ok_safe then
+      return ident.quote_literal(encoded_safe, dialect)
     end
     return "NULL"
   end

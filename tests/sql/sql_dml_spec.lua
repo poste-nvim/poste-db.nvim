@@ -469,6 +469,13 @@ describe("non-finite numbers in a committed value", function()
     assert.equals([[UPDATE "t" SET "x" = 2 WHERE "id" = 1;]], update(2.0, "postgres"))
   end)
 
+  it("encodes a JSON cell holding infinity instead of silently writing NULL", function()
+    -- A cell typed as `{"x":1e999}` decodes to a table with `inf`; encode
+    -- raises on that, and the old fallback wrote SQL NULL over the value.
+    assert.equals([[UPDATE "t" SET "x" = '{"x":"Infinity"}' WHERE "id" = 1;]],
+      update({ x = math.huge }, "postgres"))
+  end)
+
   it("uses the same spelling for a WHERE value", function()
     assert.equals([[DELETE FROM "t" WHERE "x" = 'Infinity';]],
       dml.generate_delete(nil, "t", { cols[2] }, { math.huge }, "postgres"))
