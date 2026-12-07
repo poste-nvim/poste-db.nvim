@@ -111,6 +111,8 @@ describe("poste-db.ai.mentions", function()
     it("rejects unknown connections and non-mention tokens", function()
       assert.is_nil(mentions.match("unknown/blog"))
       assert.is_nil(mentions.match("just-a-word"))
+      assert.is_nil(mentions.match("src/app.lua"))
+      assert.is_nil(mentions.match("test.sql"))
     end)
 
     it("answers nil (not a crash) on a non-string token", function()
@@ -137,6 +139,10 @@ describe("poste-db.ai.mentions", function()
 
     it("names a table whose name is not a string as a placeholder", function()
       assert.equals("- ?", mentions.table_line(vim.NIL, nil, nil))
+    end)
+
+    it("renders bare tables without columns", function()
+      assert.equals("- users", mentions.table_line("users", nil, nil))
     end)
   end)
 
