@@ -249,22 +249,33 @@ local TBL_W = 0
 -- dropped wherever a render begins.
 local _db_memo = {}
 
+--- Drop the per-render connection memo (render does this; specs call it).
+function M._reset_db_memo()
+  _db_memo = {}
+end
+
 local function entry_database(entry)
-  if entry.database and entry.database ~= "" then return entry.database end
+  -- Journal rows are JSON: a non-string `database` (a hand-edited or older
+  -- writer's value) is display-only here and must not reach `..#`/`..`.
+  if type(entry.database) == "string" and entry.database ~= "" then return entry.database end
   if entry.connection and entry.connection ~= "" then
     local conn = entry.connection
-    if _db_memo[conn] ~= nil then return _db_memo[conn] end
+    -- `false` (not nil) is the "looked up, nothing found" sentinel: caching
+    -- nil made the `~= nil` test never hit for a connection without a
+    -- database, so every row repeated the get_connection_config call.
+    if _db_memo[conn] ~= nil then return _db_memo[conn] or nil end
     local db = nil
     local ok, config = pcall(require, "poste-db.connections")
     if ok then
       local cfg = config.get_connection_config(conn)
-      if cfg and cfg.database and cfg.database ~= "" then db = cfg.database end
+      if cfg and type(cfg.database) == "string" and cfg.database ~= "" then db = cfg.database end
     end
-    _db_memo[conn] = db
+    _db_memo[conn] = db or false
     return db
   end
   return nil
 end
+M._entry_database = entry_database
 
 --- Outcome column, first character of every summary row: ✗ = the request
 --- failed, ! = it ran but delivered less than it promised (a partial edit
@@ -291,6 +302,8 @@ end
 --- Pad/truncate one cell to `width` display columns, or to the width computed
 --- for the current render when the caller has no opinion.
 local function pad_table(s, col_width)
+  -- Callers pass journal/config values; only a real string is concatenable.
+  if s == nil then s = "?" elseif type(s) ~= "string" then s = tostring(s) end
   local w = col_width or TBL_W
   local dw = width.display_width(s)
   if dw > w then return util.ellipsize(s, w) end
@@ -591,7 +604,7 @@ end
 
 local function render()
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
-  _db_memo = {}
+  M._reset_db_memo()
   local lines, filtered, parts_by_line = build_lines()
   if #lines == 0 then
     lines = { "  <empty>" }

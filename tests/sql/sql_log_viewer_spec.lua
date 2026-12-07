@@ -71,6 +71,12 @@ describe("log viewer display-width helpers", function()
     -- 3 chars = 6 columns; width 10 → 4 trailing spaces
     assert.equals(string.rep("数", 3) .. "    ", log._pad_table(string.rep("数", 3), 10))
   end)
+
+  it("_pad_table stringifies a non-string cell instead of raising", function()
+    -- A table/boolean config value reached `s .. string.rep(...)` here.
+    assert.equals("table: ...", log._pad_table({}, 10))
+    assert.equals("true      ", log._pad_table(true, 10))
+  end)
 end)
 
 describe("log viewer outcome marks", function()
@@ -345,6 +351,42 @@ describe("log viewer _entry_table", function()
 
   it("returns nil when nothing matches", function()
     assert.is_nil(log._entry_table({ sql = "BEGIN" }))
+  end)
+end)
+
+describe("log viewer _entry_database", function()
+  local saved
+
+  before_each(function()
+    saved = package.loaded["poste-db.connections"]
+    log._reset_db_memo()
+  end)
+
+  after_each(function()
+    package.loaded["poste-db.connections"] = saved
+    log._reset_db_memo()
+  end)
+
+  it("ignores a non-string database in the entry", function()
+    package.loaded["poste-db.connections"] = { get_connection_config = function() return nil end }
+    assert.is_nil(log._entry_database({ database = { "x" } }))
+  end)
+
+  it("ignores a non-string database in connections.toml", function()
+    package.loaded["poste-db.connections"] = {
+      get_connection_config = function() return { database = { "x" } } end,
+    }
+    -- A table reached pad_table's `..#`/`..` and took the whole viewer down.
+    assert.is_nil(log._entry_database({ connection = "prod" }))
+  end)
+
+  it("caches a missing database, so repeated rows do not re-read the config", function()
+    local calls = 0
+    package.loaded["poste-db.connections"] = {
+      get_connection_config = function() calls = calls + 1; return nil end,
+    }
+    for _ = 1, 5 do assert.is_nil(log._entry_database({ connection = "prod" })) end
+    assert.equals(1, calls, "the nil result must be memoized too")
   end)
 end)
 
