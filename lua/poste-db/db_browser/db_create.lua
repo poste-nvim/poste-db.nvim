@@ -1,6 +1,7 @@
 local forms_advanced = require("poste-db.db_browser.forms_advanced")
 local ident = require("poste-db.ident")
 local util = require("poste-db.db_browser.util")
+local core_util = require("poste-db.util")
 local notify = require("poste-db.db_browser.notify")
 local const = require("poste-db.constants")
 
@@ -44,8 +45,11 @@ end
 --- one role came back.
 local function extract_roles(resp)
   local roles = {}
-  for _, res in ipairs(resp and resp.results or {}) do
-    for _, row in ipairs(res.rows or {}) do
+  -- A decoded null is truthy and `[null]`/`[42]` entries are not rows: guard
+  -- both levels here, where the picker scan runs unpcall'd.
+  for _, raw_res in ipairs(core_util.list(resp and resp.results)) do
+    for _, raw_row in ipairs(core_util.list(core_util.result_entry(raw_res).rows)) do
+      local row = core_util.result_entry(raw_row)
       -- vim.NIL is not nil, so a null rolname must be named out or it lands
       -- in the picker as the literal text "vim.NIL".
       if row[1] ~= nil and row[1] ~= vim.NIL then table.insert(roles, tostring(row[1])) end
