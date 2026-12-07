@@ -7,15 +7,12 @@
 --- execution target (ai/actions.lua resolve_target).
 
 local notify = require("poste-db.notify")
+local const = require("poste-db.constants")
 local util = require("poste-db.util")
 local M = {}
 
---- Databases hidden from /databases (same skip list as the db browser).
-local SKIP_DATABASES = {
-  information_schema = true, mysql = true,
-  performance_schema = true, sys = true,
-  template0 = true, template1 = true,
-}
+--- Databases hidden from /databases, shared with the db browser.
+local SKIP_DATABASES = const.SYSTEM_DATABASES
 
 --- /connections — candidates from connections.toml (async).
 --- @param prefix string filter by label prefix

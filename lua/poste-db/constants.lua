@@ -226,6 +226,19 @@ M.SYSTEM_SCHEMAS = {
   system = true,
 }
 
+--- Databases every listing hides: engine-maintenance catalogs and the
+--- template databases a server creates for itself. Shared by the browser's
+--- database listing and the AI `/databases` completion so the two pickers
+--- cannot disagree about what counts as a system database.
+M.SYSTEM_DATABASES = {
+  information_schema = true,
+  mysql = true,
+  performance_schema = true,
+  sys = true,
+  template0 = true,
+  template1 = true,
+}
+
 --- True when `name` looks like a PostgreSQL system catalog relation
 --- (pg_tables, pg_stat_activity, ...). pg_catalog is implicitly in the search
 --- path, so these resolve even when written without a prefix (`FROM pg_tables`).

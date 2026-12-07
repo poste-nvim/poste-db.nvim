@@ -244,13 +244,7 @@ function M.fetch_children(node, callback, search_dir, opts)
         node.loading = false
         node.children = {}
         for _, item in ipairs(items_of(result)) do
-          -- Skip system databases
-          local skip = {
-            information_schema = true, mysql = true,
-            performance_schema = true, sys = true,
-            template0 = true, template1 = true,
-          }
-          if not skip[item.name] then
+          if not const.SYSTEM_DATABASES[item.name] then
             local child = tree.make_database_node(item, conn, dialect)
             child.parent = node
             table.insert(node.children, child)
