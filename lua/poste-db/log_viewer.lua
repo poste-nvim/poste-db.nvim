@@ -14,6 +14,11 @@ local win = nil
 local entries = {}
 local expanded = {}
 local filter_text = ""
+-- Per-entry text geometry, keyed by entry index. `build_lines`, the highlight
+-- pass and `_get_entry_at_line` all need the same counts; without the memo a
+-- cursor move re-split every expanded entry's SQL above the cursor.
+-- Invalidated wherever `entries` is replaced.
+local geom_cache = {}
 
 --- The journal's location, from the module that writes it — the viewer must
 --- read the same file the writer was pointed at (a spec's `set_log_path`
@@ -222,6 +227,16 @@ local function count_detail_lines(entry, n_sql, n_err)
 end
 M._count_detail_lines = count_detail_lines
 
+local function entry_geometry(idx, entry)
+  local g = geom_cache[idx]
+  if not g then
+    local n_sql, n_err = detail_geometry(entry)
+    g = { n_sql, n_err }
+    geom_cache[idx] = g
+  end
+  return g[1], g[2]
+end
+
 --- Set entries directly (for testing). Runs the same normalization the disk
 --- load applies, so a spec feeding raw hostile-shaped data exercises the seam
 --- every entry really passes through.
@@ -233,6 +248,7 @@ function M._set_entries(data)
   end
   entries = normalized
   expanded = {}
+  geom_cache = {}
   filter_text = ""
 end
 
@@ -559,7 +575,7 @@ local function build_lines()
     line_idx = line_idx + 1
     if expanded[idx] then
       -- SQL lines first
-      local n_sql, n_err = detail_geometry(entry)
+      entry_geometry(idx, entry)
       local display_sql = clean_sql(entry.sql)
       if display_sql and display_sql ~= "" then
         for sql_line in util.each_line(display_sql) do
@@ -627,7 +643,7 @@ local function render()
     apply_highlights(line_idx, entry, parts_by_line[line_idx])
     line_idx = line_idx + 1
     if expanded[idx] then
-      local n_sql, n_err = detail_geometry(entry)
+      local n_sql, n_err = entry_geometry(idx, entry)
       local dl = count_detail_lines(entry, n_sql, n_err)
       for d = 1, dl do
         -- The buffer line was just built into `lines`; reuse it rather than
@@ -658,7 +674,8 @@ function M._get_entry_at_line(line_idx)
     if current == line_idx then return idx end
     current = current + 1
     if expanded[idx] then
-      current = current + count_detail_lines(entries[idx])
+      local n_sql, n_err = entry_geometry(idx, entries[idx])
+      current = current + count_detail_lines(entries[idx], n_sql, n_err)
     end
     if current > line_idx then return idx end
   end
@@ -851,6 +868,7 @@ function M.clear_logs()
   entries = {}
   expanded = {}
   filter_text = ""
+  geom_cache = {}
   render()
   -- The in-memory view is always cleared; only claim the file itself is
   -- gone when the truncate actually opened for writing.
@@ -869,6 +887,7 @@ function M.toggle()
   entries = load_entries()
   expanded = {}
   filter_text = ""
+  geom_cache = {}
   buf, win = float_window.open({
     filetype = "poste_db_log",
     buf_options = { buftype = "nofile", bufhidden = "wipe", swapfile = false },
