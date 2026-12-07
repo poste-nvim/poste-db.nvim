@@ -98,7 +98,10 @@ function M.handle_table_reference(buf, line_num, line_text, cursor, full_ctx, ta
         local result = result_obj:wait()
         if result.code == 0 and result.stdout then
           local ok, parsed = pcall(vim.json.decode, result.stdout)
-          if ok and parsed then
+          -- A conforming `context detect` always prints an object; the
+          -- sibling completion path checks this too. A scalar/vim.NIL
+          -- payload used to reach `#parsed.tables` and raise.
+          if ok and type(parsed) == "table" then
             util.clean_nil(parsed)
             local target = detect.resolve_detected_table_target(parsed, line_text, end_col, table_name, full_ctx)
             if target then

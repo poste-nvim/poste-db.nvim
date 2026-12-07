@@ -36,6 +36,14 @@ describe("nav_detect", function()
       column_name = "title",
     }, target)
   end)
+
+  it("returns nil for a non-object or scalar-shares payload", function()
+    local ctx = { connection = "conn", database = "blog" }
+    assert.is_nil(detect.resolve_detected_table_target(vim.NIL, "x", 0, "x", ctx))
+    assert.is_nil(detect.resolve_detected_table_target(42, "x", 0, "x", ctx))
+    assert.is_nil(detect.resolve_detected_table_target({ tables = 5 }, "x", 0, "x", ctx))
+    assert.is_nil(detect.resolve_detected_table_target({ tables = { vim.NIL } }, "x", 0, "x", ctx))
+  end)
 end)
 
 -- nav/handlers.lua extends the cursor column forward to the first non-word

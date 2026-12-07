@@ -160,6 +160,11 @@ describe("introspect context pick_table_match", function()
     assert.is_nil(matched)
     assert.is_nil(schema_matched)
   end)
+
+  it("skips a non-table element and tolerates a null schema", function()
+    local matched = pick({ vim.NIL, 42, { name = "users", schema = vim.NIL } }, "users")
+    assert.equals("users", matched.name)
+  end)
 end)
 
 describe("introspect context CREATE TABLE ... LIKE", function()

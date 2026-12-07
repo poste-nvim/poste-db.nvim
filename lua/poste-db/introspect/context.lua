@@ -29,10 +29,11 @@ local SKIP_KEYWORDS = {
 --- @return table|nil schema_matched
 function M.pick_table_match(parsed_tables, word_lower)
   local matched, schema_matched
-  for _, t in ipairs(parsed_tables or {}) do
+  for _, t in ipairs(util.list(parsed_tables)) do
+    if type(t) ~= "table" then goto continue end
     local tn = util.unquote_ident(t.name):lower()
     local ta = util.unquote_ident(t.alias):lower()
-    local ts = t.schema and t.schema:lower() or ""
+    local ts = util.unquote_ident(t.schema):lower()
     if tn == word_lower and not SKIP_KEYWORDS[tn] then
       matched = t
       break
@@ -44,6 +45,7 @@ function M.pick_table_match(parsed_tables, word_lower)
     if ts == word_lower then
       schema_matched = t
     end
+    ::continue::
   end
   return matched, schema_matched
 end
@@ -122,23 +124,25 @@ function M.resolve_create_table_like_source(sql_text, offset, cword, db)
 end
 
 function M.resolve_detected_target(parsed, cword, db, after_dot_col)
-  if not parsed then return nil end
+  if type(parsed) ~= "table" then return nil end
 
   local ct = parsed.ctx_type
-  local tables = parsed.tables
+  local tables = util.list(parsed.tables)
   local cword_lower = (cword or ""):lower()
 
   if ct == "dot_column" and parsed.ctx_data then
     local prefix = parsed.ctx_data
     local parent_table = nil
     local parent_schema = nil
-    if tables then
+    if #tables > 0 then
       for _, t in ipairs(tables) do
-        if t.alias and t.alias:lower() == prefix:lower() then
+        if type(t) ~= "table" then goto continue end
+        if util.unquote_ident(t.alias):lower() == prefix:lower() then
           parent_table = util.unquote_ident(t.name)
           parent_schema = t.schema
           break
         end
+        ::continue::
       end
     end
     if parent_table then
@@ -167,7 +171,7 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
     }
   end
 
-  if ct == "table" and tables and #tables > 0 then
+  if ct == "table" and #tables > 0 then
     local matched, schema_matched = pick_table_match(tables, cword_lower)
     if schema_matched then
       return {
@@ -176,7 +180,7 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
       }
     end
     if matched then
-      local ts = matched.schema or ""
+      local ts = util.unquote_ident(matched.schema)
       -- The argv layer wants the bare name. `pick_table_match` compared the
       -- unquoted form, but handing back `matched.name` verbatim sent
       -- `` `users` `` / `"Users"` to `poste introspect --table`, which then
@@ -203,10 +207,11 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
   if ct == "column" or ct == "keyword" then
     local is_table = false
     local schema_match = nil
-    for _, t in ipairs(tables or {}) do
+    for _, t in ipairs(tables) do
+      if type(t) ~= "table" then goto continue end
       local tn = util.unquote_ident(t.name):lower()
       local ta = util.unquote_ident(t.alias):lower()
-      local ts = t.schema and t.schema:lower() or ""
+      local ts = util.unquote_ident(t.schema):lower()
       if (tn == cword_lower or ta == cword_lower) and not SKIP_KEYWORDS[tn] then
         is_table = true
         break
@@ -214,6 +219,7 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
       if ts == cword_lower then
         schema_match = t
       end
+      ::continue::
     end
     if schema_match then
       local name = util.unquote_ident(schema_match.name)
@@ -224,12 +230,15 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
         table_name = name ~= "" and name or cword,
       }
     end
-    if not is_table and tables and #tables > 0
+    if not is_table and #tables > 0
       and not SKIP_KEYWORDS[util.unquote_ident(tables[1].name):lower()] then
       return {
         kind = "column",
         db = db,
-        parent_table = util.unquote_ident(tables[1].name or tables[1].alias),
+        -- `name or alias` kept a table/boolean name; unquote_ident then
+        -- raised. Prefer the name only when it is a real one.
+        parent_table = util.unquote_ident(tables[1].name) ~= "" and
+          util.unquote_ident(tables[1].name) or util.unquote_ident(tables[1].alias),
         parent_schema = tables[1].schema,
         column_name = cword,
       }

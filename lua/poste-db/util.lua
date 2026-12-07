@@ -63,7 +63,9 @@ end
 --- @param s string|nil
 --- @return string
 function M.unquote_ident(s)
-  if not s then return "" end
+  -- Only a string can carry a quote pair; a decoded null/table/number is
+  -- "no name" here, not a reason to raise inside a detect/complete reader.
+  if type(s) ~= "string" then return "" end
   local q = s:sub(1, 1)
   if (q == "`" or q == '"') and #s >= 2 and s:sub(-1) == q then
     return s:sub(2, -2)

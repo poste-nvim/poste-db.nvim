@@ -26,7 +26,7 @@ local function table_target(full_ctx, prefix, table_name, column_name)
 end
 
 local function prefix_of(t)
-  return t and t.schema or nil
+  return t and util.unquote_ident(t.schema) ~= "" and t.schema or nil
 end
 
 --- A detect entry's bare name field: quotes stripped, nil preserved (NOT ""
@@ -38,16 +38,19 @@ local function bare(t, field)
 end
 
 local function table_by_name(parsed, name)
-  for _, t in ipairs(parsed.tables or {}) do
+  for _, t in ipairs(util.list(parsed.tables)) do
+    if type(t) ~= "table" then goto continue end
     if t.name and util.unquote_ident(t.name):lower() == (name or ""):lower() then return t end
+    ::continue::
   end
   return nil
 end
 
 local function resolve_alias(parsed, prefix)
-  if not (prefix and parsed and parsed.tables) then return nil end
-  for _, t in ipairs(parsed.tables) do
-    if t.alias and util.unquote_ident(t.alias):lower() == prefix:lower() then
+  if not (prefix and parsed) then return nil end
+  for _, t in ipairs(util.list(parsed.tables)) do
+    if type(t) == "table" and util.unquote_ident(t.alias) ~= ""
+        and util.unquote_ident(t.alias):lower() == prefix:lower() then
       return bare(t, "name")
     end
   end
@@ -105,7 +108,11 @@ function M.extract_sql_block(all_lines, line_num, line_text, end_col)
 end
 
 function M.resolve_detected_table_target(parsed, line_text, end_col, cword, full_ctx)
-  if not parsed or not parsed.tables or #parsed.tables == 0 then return nil end
+  -- A non-object detect payload decodes to a table, a scalar or vim.NIL;
+  -- indexing/`#` on the latter two raised inside the go-to-definition path.
+  if type(parsed) ~= "table" then return nil end
+  local tables = util.list(parsed.tables)
+  if #tables == 0 then return nil end
   local cword_lower = (cword or ""):lower()
 
   if parsed.ctx_type == "dot_column" and parsed.ctx_data then
@@ -121,7 +128,7 @@ function M.resolve_detected_table_target(parsed, line_text, end_col, cword, full
   elseif parsed.ctx_type == "schema_table" and parsed.ctx_data then
     return table_target(full_ctx, parsed.ctx_data, cword, nil)
   elseif parsed.ctx_type == "table" then
-    local matched, schema_matched = pick_table_match(parsed.tables, cword_lower)
+    local matched, schema_matched = pick_table_match(tables, cword_lower)
     if schema_matched then
       return {
         action = "navigate_to",
@@ -133,7 +140,7 @@ function M.resolve_detected_table_target(parsed, line_text, end_col, cword, full
       return table_target(full_ctx, prefix_of(matched),
         bare(matched, "name") or bare(matched, "alias") or cword, nil)
     end
-    return table_target(full_ctx, prefix_of(parsed.tables[1]), cword, nil)
+    return table_target(full_ctx, prefix_of(tables[1]), cword, nil)
   elseif parsed.ctx_type == "column" or parsed.ctx_type == "keyword" then
     local after_dot_col = nil
     local nxt = line_text:sub(end_col + 1, end_col + 1)
@@ -143,7 +150,7 @@ function M.resolve_detected_table_target(parsed, line_text, end_col, cword, full
     end
 
     if after_dot_col then
-      local matched, schema_matched = pick_table_match(parsed.tables, cword_lower)
+      local matched, schema_matched = pick_table_match(tables, cword_lower)
       if matched then
         return table_target(full_ctx, prefix_of(matched),
           bare(matched, "name") or bare(matched, "alias") or cword, after_dot_col)
@@ -157,7 +164,7 @@ function M.resolve_detected_table_target(parsed, line_text, end_col, cword, full
           resolved, after_dot_col)
       end
     else
-      local matched, schema_matched = pick_table_match(parsed.tables, cword_lower)
+      local matched, schema_matched = pick_table_match(tables, cword_lower)
       if matched then
         return table_target(full_ctx, prefix_of(matched),
           bare(matched, "name") or bare(matched, "alias") or cword, nil)
@@ -188,9 +195,9 @@ function M.resolve_detected_table_target(parsed, line_text, end_col, cword, full
         return table_target(full_ctx, prefix_of(table_by_name(parsed, resolved)),
           resolved, cword)
       end
-      local target = bare(parsed.tables[1], "name") or bare(parsed.tables[1], "alias")
+      local target = bare(tables[1], "name") or bare(tables[1], "alias")
       if target then
-        return table_target(full_ctx, prefix_of(parsed.tables[1]), target, cword)
+        return table_target(full_ctx, prefix_of(tables[1]), target, cword)
       end
     end
   end
