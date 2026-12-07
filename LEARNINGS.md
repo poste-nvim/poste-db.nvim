@@ -825,3 +825,32 @@ caller" is how the third caller arrives with the bug already in it. Before
 extracting, read whether the copies *should* differ (`lex.blank_regions` vs
 `dml_guard.strip_non_code` share a shape but deliberately read backslashes
 differently — document the split at both sites instead of merging).
+
+## 42. One unguarded event kills the whole stream reader
+
+`file_exec.handle_line` runs un-pcall'd inside the `jobstart` callback, so a
+single field the reader forgot to normalize ended the run: `event.sql or ""`
+kept the truthy `vim.NIL`, `util.collapse_ws` raised, and every statement
+after that line was never counted. `"seq": null` and `"succeeded": null` did
+the same at `string.format("%d")` and in the progress panel. The partial
+guards are the danger: `row_count`/`elapsed_ms` were finite-checked while
+their siblings were not, so the file looked normalized.
+
+**Rule**: an NDJSON per-event reader must normalize *every* field it touches
+at the top of the handler — one helper call per field, and no bare `x or ""`
+on a decoded value. Treat "this callback is un-pcall'd" as a reason to
+round-trip the handler with a null in each field.
+
+## 43. Guard at the seam, not per call site
+
+The same null/non-string shape surfaced in six `db_browser` readers at once
+(`copy`, `sql_conn`, `catalog`, `async`, `tree`, `nav`) because each decoded
+its own envelope and indexed `results[1]`/`items[1]` raw. Patching each call
+site works but leaves the next decoder free to repeat it. Where one entry
+point exists, normalize there: `dialog:update` now flattens newlines for
+every dialog body, and `util.unquote_ident` treats a non-string as "no name"
+so every detect/complete caller inherits the guard.
+
+**Rule**: prefer a type-safe shared helper or a single ingress over a
+per-caller `if`. When two readers of the same wire shape differ, the
+unguarded one is the bug, not a style difference.
