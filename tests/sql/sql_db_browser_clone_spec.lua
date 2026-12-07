@@ -399,4 +399,12 @@ describe("db_browser sql_conn decode_first_result", function()
     assert.is_false(ok)
     assert.truthy(err:find("no message", 1, true))
   end)
+
+  it("reports a null/non-array results instead of indexing it", function()
+    for _, results in ipairs({ vim.NIL, 42, { vim.NIL }, {} }) do
+      local ok, err = sql_conn.decode_first_result(envelope(results))
+      assert.is_false(ok)
+      assert.equals("no result in response", err)
+    end
+  end)
 end)

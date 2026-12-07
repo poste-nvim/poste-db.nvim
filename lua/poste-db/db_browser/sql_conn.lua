@@ -71,10 +71,14 @@ function M.decode_first_result(output)
   if not decoded then
     return false, "failed to decode body"
   end
-  if not decoded.results or not decoded.results[1] then
+  -- `"results": null` decodes to the truthy vim.NIL, `[null]` indexes
+  -- userdata, and a bare `results: 42` is not an array. Every caller of this
+  -- decoder is a browser action, so an unguarded shape aborted it.
+  local results = util.list(decoded.results)
+  local r = util.result_entry(results[1])
+  if next(r) == nil then
     return false, "no result in response"
   end
-  local r = decoded.results[1]
   if r.error ~= nil and r.error ~= vim.NIL and r.error ~= "" then
     return false, tostring(r.error)
   end
