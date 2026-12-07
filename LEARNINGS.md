@@ -754,6 +754,11 @@ framer exists because the same jobstart line-assembly bug was fixed twice).
 decoded seam; shared NDJSON framer). When adding an entry, keep the format:
 what happened (with file:line) → the rule (an executable check to run).*
 
+*Latest: 2026-12-08 round-12 audit session (#39 non-finite wire values,
+#40 the `#vim.NIL` arm, #41 duplicated scanners drift). When adding an entry,
+keep the format: what happened (with file:line) → the rule (an executable
+check to run).*
+
 ## 38. A cross-cutting literal pasted at 180 sites is a missing module
 
 `vim.notify(msg, level, { title = const.PLUGIN_TITLE })` appeared 182 times
@@ -770,3 +775,53 @@ lua/poste-db` finds `log.lua` (file sink) and `db_browser/notify.lua`
 third name is the smell. The wrapper must resolve `vim.notify` **per call**,
 never at require time, or the ten specs that stub the global see the real
 one (`notify.lua`, and `db_browser/notify.error` for the same reason).
+
+## 39. `1e999` decodes to `math.huge`, and `%d` raises on it silently
+
+`vim.json.decode('1e999')` returns `math.huge` (a finite-looking failure:
+`tonumber` succeeds, `type(n) == "number"`). `vim.json.encode` then refuses
+it, and `string.format("%d", math.huge)` raises. In `file_exec`, the journal
+write that carried the corrupted `execution_time_ms` was *inside a pcall*, so
+the raise did not surface — the whole run simply disappeared from
+`<leader>l`. The same shape reached `exec_run`, `session_conn`,
+`sql_runner/response`, `format.summary` and `verdict`.
+
+**Rule**: a number read off the wire is untrusted until `util.finite_number`
+has coerced it; never `string.format("%d", x)` or `table.sort` on a raw
+decoded number. And a pcall around an *observability* write (journal, log)
+hides exactly the data corruption it should announce — log the failed write
+instead of swallowing it. Probe: `nvim --headless +"lua print(vim.json.decode('1e999'))"`.
+
+## 40. `#vim.NIL` raises, and `x or {}` does not catch a null
+
+A decoded JSON `null` is `vim.NIL`, a **truthy userdata**. `x or {}` keeps it,
+`#x` raises ("attempt to get length of a userdata value"), and `tostring(x)`
+is the literal string `"vim.NIL"` — so the two failure modes are a raised
+render callback and the text `vim.NIL` on screen. `introspect/helpers`'
+`col.type or ""` and `db_browser/operations`' `items[1].ddl or ""` each hit
+the second in round 12, while `"items": null` in the DDL/table-info fetches
+hit the length arm.
+
+**Rule**: for any value from `vim.json.decode`, test `type(v) == "table"` /
+`util.list(v)` before `ipairs`/`#`, and `util.is_null(v)` / `type(v) ==
+"string"` before concatenating or `vim.split`. `util.named` is the house
+"string or nil" test. Check a new reader with a null in every field it walks,
+not just the top level.
+
+## 41. Duplicated scanners drift; the deferred copy is the one with the bug
+
+The 2026-12-02 audit saw "three block scanners" and deferred them as churn;
+by 2026-12-08 there were five (`statement`, `introspect/detect`,
+`nav/detect`, `completion/init`, `insert_hint`), and they had diverged: with
+the cursor on a `###` line one returned the section above, the rest the
+section below, and the `nav/detect` copy had lost the keyword guard, so `K`
+on `END`/`CASE` followed a keyword-shaped alias. The Tree-sitter parser
+guard chain had four copies, one of which did an extra probe; the journal
+once-guard had four, one of which never settled the empty-output case.
+
+**Rule**: when a scanner/guard/argv builder shows up twice, treat the second
+copy as a bug report — extract it now. Deferring "until there is a third
+caller" is how the third caller arrives with the bug already in it. Before
+extracting, read whether the copies *should* differ (`lex.blank_regions` vs
+`dml_guard.strip_non_code` share a shape but deliberately read backslashes
+differently — document the split at both sites instead of merging).

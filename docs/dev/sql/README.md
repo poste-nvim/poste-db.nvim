@@ -210,7 +210,8 @@ cross-repo contracts are:
 | [Audit 2026-12-02](./audit-2026-12-02.md) | Round 9: BOM-safe block scoping + DDL classification, null `results` armor in the response router, `open_centered` folded into `open()`, one dirty-edit guard; luacheck 4 → 0 |
 | [Audit 2026-12-04](./audit-2026-12-04.md) | Round 10: comment-only visual blocks, cross-section Tree-sitter spans, `###` stripping, BOM `USE`, pagination-off sort/filter, TAB width, null envelope fields, shared verdict/browser guards |
 | [Audit 2026-12-06](./audit-2026-12-06.md) | Round 11: dialect backslash readings, session retry/cleanup safety, journal redaction, schema plumbing for edits, data-modifying CTE gate, shared NDJSON framer (O(n²) tail decode removed), width-budget floors, mtime connection cache |
+| [Audit 2026-12-08](./audit-2026-12-08.md) | Round 12: non-finite wire data across the response readers (and the silent journal loss), one block scanner / Tree-sitter parser / journal-once / diagnostics publisher, null-type and null-DDL render fixes, nav keyword-alias bug |
 
 ---
 
-*SQL developer documentation — Last updated: 2026-12-06 (audit round 11: dialect-aware readings, session safety, schema plumbing, shared NDJSON framer, width-budget floors)*
+*SQL developer documentation — Last updated: 2026-12-08 (audit round 12: non-finite wire readers, shared scanners/parsers/journal, null-render fixes)*
