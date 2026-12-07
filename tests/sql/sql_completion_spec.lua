@@ -1384,6 +1384,17 @@ describe("get_tables_and_alias", function()
     assert.same({ "posts" }, tables)
   end)
 
+  it("survives a null list and non-record entries", function()
+    -- `#vim.NIL` and `t.name` on `[42]` raised inside the column completion
+    -- path; both shapes are decoded JSON, not programmer error.
+    assert_all_empty({ tables = vim.NIL })
+    assert_all_empty({ tables = "not a list" })
+    local tables = ctx.get_tables_and_alias({
+      tables = { vim.NIL, 42, { name = vim.NIL }, { name = "posts" } },
+    })
+    assert.same({ "posts" }, tables)
+  end)
+
   it("returns three empty containers when there is no context", function()
     -- The handlers index all three results without guarding, and `nil` is what
     -- the pipeline passes after a failed context check.

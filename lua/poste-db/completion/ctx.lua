@@ -84,19 +84,24 @@ end
 --- caller that has not run the context check has nothing to ask about here.
 --- Returns: (from_tbls, alias_map, schema_map), all empty without a context.
 function M.get_tables_and_alias(rust_ctx)
-  if rust_ctx and rust_ctx.tables and #rust_ctx.tables > 0 then
-    local from_tbls, alias_map, schema_map = {}, {}, {}
-    for _, t in ipairs(rust_ctx.tables) do
-      if t.name and t.name ~= "" then
-        table.insert(from_tbls, t.name)
-        alias_map[t.name] = t.name
-        if t.alias then alias_map[t.alias] = t.name end
-        if t.schema then schema_map[t.name] = t.schema end
-      end
+  -- `tables` comes straight from the Rust detect JSON: a null list decodes to
+  -- the truthy vim.NIL, and a `[null]`/`[42]` entry is not a table. Both used
+  -- to raise here (`#userdata`, `t.name` on a number), which took the column
+  -- completion path down for the rest of the request.
+  local util = require("poste-db.util")
+  local from_tbls, alias_map, schema_map = {}, {}, {}
+  for _, t in ipairs(util.records(rust_ctx and rust_ctx.tables)) do
+    local name = util.named(t.name)
+    if name then
+      from_tbls[#from_tbls + 1] = name
+      alias_map[name] = name
+      local alias = util.named(t.alias)
+      if alias then alias_map[alias] = name end
+      local schema = util.named(t.schema)
+      if schema then schema_map[name] = schema end
     end
-    return from_tbls, alias_map, schema_map
   end
-  return {}, {}, {}
+  return from_tbls, alias_map, schema_map
 end
 
 return M
