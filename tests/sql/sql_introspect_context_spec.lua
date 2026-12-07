@@ -32,6 +32,16 @@ describe("introspect context", function()
     }, target)
   end)
 
+  it("ignores a null or non-string ctx_data", function()
+    -- `prefix:lower()` raised on the truthy vim.NIL a decoded null produces.
+    local tables = { { name = "posts", alias = "p" } }
+    for _, data in ipairs({ vim.NIL, 42, {} }) do
+      assert.is_nil(ctx.resolve_detected_target(
+        { ctx_type = "dot_column", ctx_data = data, tables = tables },
+        "title", "blog", nil))
+    end
+  end)
+
   it("resolves schema_table targets as ddl lookups", function()
     -- BEHAVIOR CHANGE (2026-10-30 audit): the schema used to fold into `db`,
     -- which for postgres repointed the connection at a database named like

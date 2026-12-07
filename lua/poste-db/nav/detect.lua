@@ -116,17 +116,22 @@ function M.resolve_detected_table_target(parsed, line_text, end_col, cword, full
   local cword_lower = (cword or ""):lower()
 
   if parsed.ctx_type == "dot_column" and parsed.ctx_data then
-    local prefix = parsed.ctx_data or ""
-    return table_target(full_ctx, parsed.ctx_schema,
+    -- decoded field: a null/table/number cannot be a prefix (`:lower()`)
+    local prefix = util.named(parsed.ctx_data)
+    if not prefix then return nil end
+    return table_target(full_ctx, util.named(parsed.ctx_schema),
       resolve_alias(parsed, prefix) or prefix,
       word_after_dot(line_text, end_col) or cword)
   elseif parsed.ctx_type == "insert_column" and parsed.ctx_data then
-    local prefix = parsed.ctx_data or ""
-    return table_target(full_ctx, parsed.ctx_schema,
+    local prefix = util.named(parsed.ctx_data)
+    if not prefix then return nil end
+    return table_target(full_ctx, util.named(parsed.ctx_schema),
       resolve_alias(parsed, prefix) or prefix,
       word_after_dot(line_text, end_col) or cword)
   elseif parsed.ctx_type == "schema_table" and parsed.ctx_data then
-    return table_target(full_ctx, parsed.ctx_data, cword, nil)
+    local schema = util.named(parsed.ctx_data)
+    if not schema then return nil end
+    return table_target(full_ctx, schema, cword, nil)
   elseif parsed.ctx_type == "table" then
     local matched, schema_matched = pick_table_match(tables, cword_lower)
     if schema_matched then

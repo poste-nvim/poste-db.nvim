@@ -44,6 +44,19 @@ describe("nav_detect", function()
     assert.is_nil(detect.resolve_detected_table_target({ tables = 5 }, "x", 0, "x", ctx))
     assert.is_nil(detect.resolve_detected_table_target({ tables = { vim.NIL } }, "x", 0, "x", ctx))
   end)
+
+  it("returns nil for a null or non-string ctx_data", function()
+    -- A decoded null is truthy and `:lower()` raised on it inside the alias
+    -- resolution, taking go-to-definition down.
+    local ctx = { connection = "conn", database = "blog" }
+    local tables = { { name = "users", alias = "u" } }
+    for _, kind in ipairs({ "dot_column", "insert_column", "schema_table" }) do
+      for _, data in ipairs({ vim.NIL, 42, {} }) do
+        assert.is_nil(detect.resolve_detected_table_target(
+          { ctx_type = kind, ctx_data = data, tables = tables }, "u.", 2, "name", ctx))
+      end
+    end
+  end)
 end)
 
 -- nav/handlers.lua extends the cursor column forward to the first non-word

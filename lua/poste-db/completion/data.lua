@@ -554,8 +554,14 @@ function M.ensure_columns(tbl, schema, callback)
     callback = schema
     schema = nil
   end
+  -- `tbl`/`schema` come from the Rust detect payload and from node names:
+  -- a decoded null is truthy and a number/table reached the `schema .. "."`
+  -- key below and raised. Only a name can be a cache key or an argv value.
+  tbl = util.named(tbl)
+  schema = util.named(schema)
   local ctx = M.resolve_current_context()
   local key = M.conn_key(ctx)
+  if not tbl then callback(ctx); return end
   local cache_tbl_key = schema and (schema .. "." .. tbl) or tbl
 
   -- Debug traces go to the log file (state.log), never to vim.notify: a

@@ -131,7 +131,9 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
   local cword_lower = (cword or ""):lower()
 
   if ct == "dot_column" and parsed.ctx_data then
-    local prefix = parsed.ctx_data
+    -- decoded field: a null/table/number cannot be compared or concatenated
+    local prefix = util.named(parsed.ctx_data)
+    if not prefix then return nil end
     local parent_table = nil
     local parent_schema = nil
     if #tables > 0 then
@@ -158,7 +160,7 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
   end
 
   if ct == "schema_table" and parsed.ctx_data then
-    local schema = parsed.ctx_data or ""
+    local schema = util.named(parsed.ctx_data) or ""
     -- The schema rides on `schema`, NOT folded into `db`: for postgres a
     -- schema is not a database, and the old fold repointed the connection at
     -- a database named like the schema ("database app does not exist").

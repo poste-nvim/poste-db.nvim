@@ -8,6 +8,7 @@ local ctx = require("poste-db.completion.ctx")
 local const = require("poste-db.constants")
 local state = require("poste-db.state")
 local compat = require("poste-db.compat")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -21,8 +22,10 @@ end
 --- that rule and a narrower one — `[%w_]+%.` cannot see a quoted qualifier, so
 --- `"p"."ti` filtered on an empty prefix and listed every column.
 local function typed_prefix(rust_ctx, line_before)
+  -- A decoded prefix is a string or absent; a JSON null passes `~= nil` and
+  -- then reaches `:lower()`/`ctx.filter`.
   if rust_ctx and rust_ctx.prefix ~= nil then
-    return rust_ctx.prefix
+    return util.named(rust_ctx.prefix) or ""
   end
   return line_before:match("[%w_]+%.([%w_]*)$") or ""
 end
@@ -129,8 +132,13 @@ end
 local function handle_dot_column(bufnr, line_before, cursor_line, ctx_data, rust_ctx, callback)
   local col_prefix = typed_prefix(rust_ctx, line_before)
   local _, alias_map, schema_map = ctx.get_tables_and_alias(rust_ctx)
-  local real_tbl = alias_map[ctx_data] or ctx_data
-  local schema = rust_ctx and rust_ctx.ctx_schema or schema_map[real_tbl]
+  -- `ctx_data`/`ctx_schema` are decoded Rust fields: a null alias or schema
+  -- is the truthy vim.NIL, and a number/table would reach the `schema .. "."`
+  -- cache key and the argv. Only names may continue.
+  local alias = util.named(ctx_data)
+  local real_tbl = alias and (alias_map[alias] or alias) or nil
+  if not real_tbl then return flush_items(callback, {}) end
+  local schema = util.named(rust_ctx and rust_ctx.ctx_schema) or schema_map[real_tbl]
   data.ensure_columns(real_tbl, schema, function(fetch_ctx)
     local key = data.conn_key(fetch_ctx)
     local cache = data.get_cache()
@@ -141,7 +149,10 @@ local function handle_dot_column(bufnr, line_before, cursor_line, ctx_data, rust
 end
 
 local function handle_schema_table(line_before, ctx_data, dialect, rust_ctx, callback)
-  local schema_name = ctx_data
+  -- Same decoded-field rule: `ctx_data` is concatenated into the cache key
+  -- and every label below, so only a real name may continue.
+  local schema_name = util.named(ctx_data)
+  if not schema_name then return flush_items(callback, {}) end
   local tbl_prefix = typed_prefix(rust_ctx, line_before)
   data.ensure_tables_for_db(schema_name, function(fetch_ctx)
     local key = data.conn_key(fetch_ctx)
@@ -283,8 +294,9 @@ end
 -- schema (from rust_ctx.ctx_schema) selects the cache entry and the column
 -- lookup; without it, `INSERT INTO public.users (` would read the wrong key.
 local function handle_insert_column(line_before, prefix, ctx_data, rust_ctx, callback)
-  local tbl = ctx_data
-  local schema = rust_ctx and rust_ctx.ctx_schema or nil
+  local tbl = util.named(ctx_data)
+  local schema = util.named(rust_ctx and rust_ctx.ctx_schema)
+  if not tbl then return flush_items(callback, {}) end
   local cache_tbl_key = schema and (schema .. "." .. tbl) or tbl
   local inside = line_before:match("%(([%w_,%s]*)$") or ""
   local seen = {}
