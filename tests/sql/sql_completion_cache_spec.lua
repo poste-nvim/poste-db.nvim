@@ -74,6 +74,32 @@ describe("completion schema cache", function()
     assert.same({ "id", "value" }, cache()["prod/blog"].columns["metrics"])
   end)
 
+  it("memoizes a successful empty table listing instead of refetching", function()
+    -- A database that really has no tables answered `[]`; the old
+    -- `#tables > 0` guard treated that as "not fetched yet" and re-spawned
+    -- `poste introspect` on every completion request.
+    local started = 0
+    vim.fn.jobstart = function(_, opts)
+      started = started + 1
+      if opts.on_stdout then
+        opts.on_stdout(1, { vim.json.encode({ items = {} }) }, "")
+      end
+      if opts.on_exit then opts.on_exit(1, 0) end
+      return 1
+    end
+    cache()["prod/blog"] = nil
+    local first = false
+    data.ensure_tables(function() first = true end)
+    assert.is_true(vim.wait(500, function() return first end))
+    assert.equals(1, started)
+    assert.same({}, cache()["prod/blog"].tables)
+
+    local second = false
+    data.ensure_tables(function() second = true end)
+    assert.is_true(vim.wait(500, function() return second end))
+    assert.equals(1, started, "an empty listing is a cached answer, not a miss")
+  end)
+
   it("survives null and scalar items without stranding the waiters", function()
     -- `i.name` on a `[null]`/`[42]` entry raised inside on_stdout, so
     -- flush() never ran and every completion waiting on this key hung.

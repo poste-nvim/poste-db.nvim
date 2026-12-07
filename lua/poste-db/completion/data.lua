@@ -282,6 +282,7 @@ function M.cache_tables(items)
   if not key then return end
   cache[key] = cache[key] or { tables = {}, columns = {} }
   cache[key].tables = util.record_names(items)
+  cache[key].tables_fetched = true
 end
 
 function M.cache_columns(tbl, items, schema)
@@ -404,7 +405,11 @@ function M.ensure_tables(callback)
     return
   end
 
-  if cache[key] and #cache[key].tables > 0 then callback(ctx); return end
+  -- A successful EMPTY listing is a real answer and must be memoized; the old
+  -- `#tables > 0` test re-spawned `poste introspect` on every keystroke for a
+  -- database that legitimately has no tables. A fetch that never answered
+  -- leaves tables_fetched unset, so it still retries.
+  if cache[key] and cache[key].tables_fetched then callback(ctx); return end
 
   local fkey = "tables:" .. key
   if fetching[fkey] then
@@ -435,6 +440,7 @@ function M.ensure_tables(callback)
     if items then
       cache[key] = cache[key] or { tables = {}, columns = {} }
       cache[key].tables = util.record_names(items)
+      cache[key].tables_fetched = true
     end
     flush()
   end, nil)
@@ -464,7 +470,7 @@ function M.ensure_tables_for_db(db_name, callback)
   end
 
   local db_cache_key = key .. "/db:" .. db_name
-  if cache[db_cache_key] and #cache[db_cache_key].tables > 0 then callback(ctx); return end
+  if cache[db_cache_key] and cache[db_cache_key].tables_fetched then callback(ctx); return end
 
   local fkey = "tables-db:" .. db_cache_key
   if fetching[fkey] then
@@ -495,6 +501,7 @@ function M.ensure_tables_for_db(db_name, callback)
     if items then
       cache[db_cache_key] = cache[db_cache_key] or { tables = {}, columns = {} }
       cache[db_cache_key].tables = util.record_names(items)
+      cache[db_cache_key].tables_fetched = true
     end
     flush()
   end, nil)
