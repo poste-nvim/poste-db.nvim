@@ -164,6 +164,23 @@ function M.records(v)
   return out
 end
 
+--- The names of a decoded record listing, in order, skipping records that
+--- carry no usable name. The caches and menus built from an introspect
+--- listing all want this one rule: a `[null]`/`[42]` entry is not a record,
+--- and a record whose `name` is null or blank cannot be completed or
+--- fetched. Keeping either shape put `vim.NIL` in a name list, where the
+--- next `:lower()`/`..` raised.
+--- @param v any
+--- @return string[]
+function M.record_names(v)
+  local out = {}
+  for _, record in ipairs(M.records(v)) do
+    local name = M.named(record.name)
+    if name then out[#out + 1] = name end
+  end
+  return out
+end
+
 --- 0-based index just past the identifier run that starts at or after the
 --- 0-based cursor column `col`. The "extend the cursor column over the
 --- word" scan shared by go-to-definition (nav/handlers) and introspect

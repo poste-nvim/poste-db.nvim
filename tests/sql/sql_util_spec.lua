@@ -247,6 +247,15 @@ describe("util null/list guards", function()
     assert.same({}, util.records(vim.NIL))
     assert.same({}, util.records("not a list"))
   end)
+
+  it("record_names keeps the usable names of a decoded listing", function()
+    assert.same({ "a", "b" }, util.record_names({
+      { name = "a" }, vim.NIL, 42, { name = vim.NIL }, { name = "" },
+      { name = "b" },
+    }))
+    assert.same({}, util.record_names(vim.NIL))
+    assert.same({}, util.record_names("not a list"))
+  end)
 end)
 
 describe("util non-finite handling", function()

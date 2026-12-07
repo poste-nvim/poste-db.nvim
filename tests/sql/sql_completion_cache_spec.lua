@@ -74,6 +74,24 @@ describe("completion schema cache", function()
     assert.same({ "id", "value" }, cache()["prod/blog"].columns["metrics"])
   end)
 
+  it("survives null and scalar items without stranding the waiters", function()
+    -- `i.name` on a `[null]`/`[42]` entry raised inside on_stdout, so
+    -- flush() never ran and every completion waiting on this key hung.
+    local items = { vim.NIL, 42, { name = vim.NIL }, { name = "id" }, { name = "value" } }
+    vim.fn.jobstart = function(_, opts)
+      if opts.on_stdout then
+        opts.on_stdout(1, { vim.json.encode({ items = items }) }, "")
+      end
+      if opts.on_exit then opts.on_exit(1, 0) end
+      return 1
+    end
+    local finished = false
+    data.ensure_columns("metrics", function() finished = true end)
+    assert.is_true(vim.wait(500, function() return finished end),
+      "the fetch must flush after a hostile listing")
+    assert.same({ "id", "value" }, cache()["prod/blog"].columns["metrics"])
+  end)
+
   it("flushes the waiters when jobstart raises E475 on a vanished binary", function()
     -- find_binary answered a moment before; the path is gone now. jobstart
     -- raises Vim:E475 instead of returning an error code — unwrapped, the

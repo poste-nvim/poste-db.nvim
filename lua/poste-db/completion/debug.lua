@@ -79,7 +79,9 @@ local function render()
       end
     end
 
-    local items = _snap.items or {}
+    -- A snapshot can hold a decoded null/scalar `items` (or entries that are
+    -- not records); `#`/`item.label` on either raised in the debug window.
+    local items = require("poste-db.util").records(_snap.items)
     table.insert(lines, "")
     table.insert(lines, "--- Items (" .. #items .. ") ---")
     for i, item in ipairs(items) do

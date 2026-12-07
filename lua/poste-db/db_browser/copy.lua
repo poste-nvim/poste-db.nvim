@@ -744,9 +744,11 @@ function M.clone_database(source, target, opts)
   local base_name = source.db .. "_copy"
 
   async.run_introspect(target.conn, "databases", nil, nil, nil, function(result)
+    -- A decoded listing may carry `[42]` and nameless rows; `it.name` either
+    -- raised or (cleaned to nil) assigned a nil table key.
     local existing = {}
-    if result and result.items then
-      for _, it in ipairs(result.items) do existing[it.name] = true end
+    for _, name in ipairs(util.record_names(result and result.items)) do
+      existing[name] = true
     end
     local default = pick_clone_default(base_name, existing)
 

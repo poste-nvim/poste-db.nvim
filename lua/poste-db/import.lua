@@ -32,21 +32,29 @@ local function fetch_columns_async(node, context, callback)
 
   async.run_introspect(conn, "columns", node.meta and node.meta.schema, node.name,
     node.meta and node.meta.database, function(result)
-    if not result or not result.items then
+    -- A null list, a scalar element or a nameless row is not a column: the
+    -- readers below index `.name`/`.type` and an unguarded entry raised
+    -- mid-import, leaving the browser's import flow without a callback.
+    local util = require("poste-db.util")
+    local records = util.records(result and result.items)
+    local cols = {}
+    for _, item in ipairs(records) do
+      local name = util.named(item.name)
+      if name then
+        table.insert(cols, {
+          name = name,
+          col_type = item.type or "TEXT",
+          is_pk = item.pk or false,
+          nullable = item.nullable ~= false,
+          default = item.default,
+          extra = item.extra or "",
+        })
+      end
+    end
+    if #cols == 0 then
       notify.error("Failed to load column info for " .. node.name)
       callback(nil)
       return
-    end
-    local cols = {}
-    for _, item in ipairs(result.items) do
-      table.insert(cols, {
-        name = item.name,
-        col_type = item.type or "TEXT",
-        is_pk = item.pk or false,
-        nullable = item.nullable ~= false,
-        default = item.default,
-        extra = item.extra or "",
-      })
     end
     callback(cols)
   end, dir)

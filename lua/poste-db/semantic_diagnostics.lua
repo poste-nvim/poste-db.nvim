@@ -481,7 +481,9 @@ local function run_introspect(args, store, callback)
       if #data == 0 then return end
       local decoded, parsed = pcall(vim.json.decode, table.concat(data, "\n"))
       if decoded and parsed and parsed.items then
-        store(parsed.items)
+        -- Records only: a `[null]`/`[42]` entry is not a listing row, and the
+        -- `store` callbacks below build name lists from `.name`.
+        store(util.records(parsed.items))
         settle(true)
       else
         settle(false)
@@ -534,7 +536,7 @@ local function fetch_tables(buf, conn, db, callback)
     if epoch ~= _schema_epoch then return end
     local entry = _schema_cache[cache_key] or { tables = {}, columns = {} }
     _schema_cache[cache_key] = entry
-    entry.tables = vim.tbl_map(function(i) return i.name end, items)
+    entry.tables = util.record_names(items)
     -- An empty answer is still an answer. Without the mark it read as "never
     -- fetched", the next update fetched again, the empty list counted as a
     -- success and re-ran the update: one `poste introspect` process per
@@ -562,7 +564,7 @@ local function fetch_columns(buf, conn, db, tbl, callback)
     if epoch ~= _schema_epoch then return end
     local entry = _schema_cache[cache_key] or { tables = {}, columns = {} }
     _schema_cache[cache_key] = entry
-    entry.columns[tbl:lower()] = vim.tbl_map(function(i) return i.name end, items)
+    entry.columns[tbl:lower()] = util.record_names(items)
     -- Same mark as fetch_tables, per table: a view the user may not describe
     -- answers an empty list, and re-fetching it on every update looped too.
     entry.columns_fetched = entry.columns_fetched or {}
@@ -866,6 +868,9 @@ M._test = {
   end,
   set_cache = function(key, value)
     _schema_cache[key] = value
+  end,
+  get_cache = function(key)
+    return _schema_cache[key]
   end,
 }
 

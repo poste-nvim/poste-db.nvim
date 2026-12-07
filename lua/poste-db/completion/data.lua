@@ -281,7 +281,7 @@ function M.cache_tables(items)
   local key = M.conn_key()
   if not key then return end
   cache[key] = cache[key] or { tables = {}, columns = {} }
-  cache[key].tables = vim.tbl_map(function(i) return i.name end, items or {})
+  cache[key].tables = util.record_names(items)
 end
 
 function M.cache_columns(tbl, items, schema)
@@ -289,7 +289,7 @@ function M.cache_columns(tbl, items, schema)
   if not key then return end
   local cache_key = schema and (schema .. "." .. tbl) or tbl
   cache[key] = cache[key] or { tables = {}, columns = {} }
-  cache[key].columns[cache_key] = vim.tbl_map(function(i) return i.name end, items or {})
+  cache[key].columns[cache_key] = util.record_names(items)
 end
 
 ---------------------------------------------------------------------------
@@ -434,7 +434,7 @@ function M.ensure_tables(callback)
   start_introspect_job(fkey, args, function(items, flush)
     if items then
       cache[key] = cache[key] or { tables = {}, columns = {} }
-      cache[key].tables = vim.tbl_map(function(i) return i.name end, items)
+      cache[key].tables = util.record_names(items)
     end
     flush()
   end, nil)
@@ -494,7 +494,7 @@ function M.ensure_tables_for_db(db_name, callback)
   start_introspect_job(fkey, args, function(items, flush)
     if items then
       cache[db_cache_key] = cache[db_cache_key] or { tables = {}, columns = {} }
-      cache[db_cache_key].tables = vim.tbl_map(function(i) return i.name end, items)
+      cache[db_cache_key].tables = util.record_names(items)
     end
     flush()
   end, nil)
@@ -535,7 +535,7 @@ function M.ensure_databases(callback)
   start_introspect_job(fkey, args, function(items, flush)
     local names = {}
     if items then
-      names = vim.tbl_map(function(i) return i.name end, items)
+      names = util.record_names(items)
       cache[cache_key] = names
     end
     flush(names)
@@ -631,10 +631,7 @@ function M.ensure_columns(tbl, schema, callback)
   start_introspect_job(fkey, args, function(items, flush)
     if items then
       cache[key] = cache[key] or { tables = {}, columns = {} }
-      local cols = {}
-      for _, item in ipairs(items) do
-        table.insert(cols, item.name)
-      end
+      local cols = util.record_names(items)
       -- An empty list is not authoritative (same rule ensure_tables applies to
       -- `#tables > 0`): caching one would blacklist the table from column
       -- completion for the rest of the session.

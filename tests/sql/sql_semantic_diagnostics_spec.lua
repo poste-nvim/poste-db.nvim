@@ -453,6 +453,20 @@ describe("semantic_diagnostics column fetch scheduling", function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 
+  it("caches only the usable names of a hostile listing", function()
+    sem.invalidate(nil)
+    fake_ctx = { connection = "sched2", database = "blog" }
+    fake_binary = sh([[echo '{"items":[null,42,{"name":null},{"name":""},{"name":"widget"}]}']])
+    local buf = sql_buf("SELECT id FROM widget;")
+    sem.update(buf)
+    assert.is_true(vim.wait(3000, function()
+      return has(sem._test.cache_keys(), "sched2/blog")
+    end))
+    assert.same({ "widget" }, sem._test.get_cache("sched2/blog").tables,
+      "a null/scalar/nameless entry must not enter the schema cache")
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+
   --- Run `update` on `sql`, then keep the event loop turning for a while so
   --- the fetch lands, its callback re-runs the update, and any re-fetch that
   --- run would launch gets counted. Returns the number of binaries spawned.
