@@ -1,5 +1,6 @@
 local const = require("poste-db.constants")
 local util = require("poste-db.util")
+local ident = require("poste-db.ident")
 local M = {}
 
 -- A leading BOM (U+FEFF) sits on the file's first byte; strip it before any
@@ -207,8 +208,9 @@ function M.parse_json(text)
       elseif type(v) == "table" then
         -- nested object/array (a jsonb value): tostring would import the
         -- garbage pointer text "table: 0x…"; encode it as JSON instead
-        local enc_ok, encoded = pcall(vim.json.encode, v)
-        table.insert(row, enc_ok and encoded or vim.inspect(v))
+        -- `json_for_sql` spells Infinity/NaN (a `1e999` in the source file)
+        -- as strings; `vim.inspect` fallback put `{ x = inf }` in the cell.
+        table.insert(row, ident.json_for_sql(v) or vim.inspect(v))
       else
         table.insert(row, tostring(v))
       end

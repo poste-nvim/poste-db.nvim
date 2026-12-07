@@ -122,6 +122,14 @@ describe("import.format.parse_json", function()
     assert.equals('{"x":1}', res.rows[1][1])
   end)
 
+  it("encodes a nested Infinity as a string, not inspect garbage", function()
+    -- 1e999 decodes to inf; vim.json.encode refuses it, and the old
+    -- vim.inspect fallback imported `{ x = inf }` (not valid JSON).
+    local res, err = fmt.parse_json('[{"a":{"x":1e999}}]')
+    assert.is_nil(err)
+    assert.equals('{"x":"Infinity"}', res.rows[1][1])
+  end)
+
   it("errors on an empty array and a scalar array", function()
     assert.matches("empty", select(2, fmt.parse_json("[]")))
     assert.matches("objects", select(2, fmt.parse_json("[1,2]")))
