@@ -276,6 +276,14 @@ describe("util non-finite handling", function()
     assert.is_nil(util.finite_number(vim.NIL, nil))
   end)
 
+  it("finite_number clamps a finite magnitude past the exact-integer range", function()
+    -- 1e300 is finite, but %d clamps it to the int64 ceiling and log10 makes
+    -- a 301-digit gutter: both are nonsense for a row/byte count.
+    assert.equals(util.MAX_SAFE_INTEGER, util.finite_number(1e300, 0))
+    assert.equals(-util.MAX_SAFE_INTEGER, util.finite_number(-1e300, 0))
+    assert.equals(42, util.finite_number(42, 0))
+  end)
+
   it("affected_rows reads an infinite count as no count", function()
     assert.is_nil(util.affected_rows(1e999))
   end)

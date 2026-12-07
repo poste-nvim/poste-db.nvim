@@ -292,16 +292,26 @@ function M.is_non_finite(v)
   return type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge)
 end
 
---- `tonumber` that reads a non-finite number as the default.
---- A corrupt stream can deliver `execution_time_ms: 1e999`; summing it leaves
---- the total infinite, and `string.format("%d", inf)` clamps to int64 max —
---- a nonsense duration instead of a visible transport fault.
+--- The largest double that still names every integer exactly (2^53).
+--- `string.format("%d", 1e300)` does not raise: it clamps to the int64
+--- ceiling, so an absurd count rendered as 9223372036854775807 rows. Clamping
+--- here keeps every later `%d`/`math.ceil` arithmetic inside the exact range.
+M.MAX_SAFE_INTEGER = 2 ^ 53
+
+--- `tonumber` that reads a non-finite number as the default, and any finite
+--- magnitude past the exact-integer range as `MAX_SAFE_INTEGER`.
+--- A corrupt stream can deliver `execution_time_ms: 1e999` or an implausible
+--- `total_rows: 1e300`; summing the first leaves the total infinite, and the
+--- second inflates a row-number gutter to hundreds of digits. The clamp keeps
+--- a nonsense value from becoming a visible-but-wrong count.
 --- @param v any
 --- @param default any
 --- @return number|any
 function M.finite_number(v, default)
   local n = tonumber(v)
   if n == nil or M.is_non_finite(n) then return default end
+  if n > M.MAX_SAFE_INTEGER then return M.MAX_SAFE_INTEGER end
+  if n < -M.MAX_SAFE_INTEGER then return -M.MAX_SAFE_INTEGER end
   return n
 end
 
