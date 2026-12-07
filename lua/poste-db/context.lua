@@ -4,6 +4,7 @@ local state = require("poste-db.state")
 
 local const = require("poste-db.constants")
 local lex = require("poste-db.lex")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -154,9 +155,15 @@ function M.handle_use_statement(response)
   local ok, body = pcall(vim.json.decode, response.body)
   if not ok or type(body) ~= "table" then return end
 
-  if body.type == "use" and body.database_name then
-    state.context.database = body.database_name
-    state.log("INFO", "SQL context database updated: " .. body.database_name)
+  -- `database_name` is a decoded field: a JSON null is the truthy vim.NIL,
+  -- and the log concatenation then raised — the USE handler fell over exactly
+  -- when a malformed response named no database.
+  if body.type == "use" then
+    local database = util.named(body.database_name)
+    if database then
+      state.context.database = database
+      state.log("INFO", "SQL context database updated: " .. database)
+    end
   end
 end
 

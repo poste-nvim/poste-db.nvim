@@ -252,6 +252,17 @@ describe("context handle_use_statement", function()
     assert.equals("blog", state_stub.context.database)
   end)
 
+  it("ignores a null or non-string database name", function()
+    for _, name in ipairs({ vim.NIL, 42, {} }) do
+      assert.has_no.errors(function()
+        context.handle_use_statement({
+          body = vim.json.encode({ type = "use", database_name = name }),
+        })
+      end)
+      assert.is_nil(state_stub.context.database)
+    end
+  end)
+
   after_each(function()
     package.loaded["poste-db.state"] = saved_state
     package.loaded["poste-db.select"] = saved_select
