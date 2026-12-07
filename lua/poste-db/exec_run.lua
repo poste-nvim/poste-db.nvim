@@ -145,38 +145,6 @@ end
 -- Command construction
 ----------------------------------------------------------------------------
 
---- Build `exec-file` args (binary is prepended by cli.run_async).
-local function build_cmd(tmpfile, opts)
-  local cmd = {
-    "exec-file", tmpfile,
-    "--env", state.current_env or "dev",
-    "--mode", opts.mode or "greedy",
-    "--json",
-  }
-  local timeout = opts.timeout
-  if timeout then
-    table.insert(cmd, "--timeout"); table.insert(cmd, tostring(timeout))
-  end
-  -- 0 = unlimited, so client-side dataset pagination keeps working.
-  local max_rows = opts.max_rows
-  if max_rows == nil then max_rows = 0 end
-  table.insert(cmd, "--max-rows"); table.insert(cmd, tostring(max_rows))
-  -- Only a name that names something goes on the command line. A blank
-  -- `--database` is applied by the CLI as `replace_database_in_url`, i.e. the
-  -- statement runs against the connection string with its database stripped
-  -- off; `vim.NIL` (a decoded JSON null) is truthy and would be handed to
-  -- jobstart as a userdata. See util.named.
-  local conn_url = util.named(opts.conn_url)
-  local database = util.named(opts.database)
-  if conn_url then
-    table.insert(cmd, "--connection"); table.insert(cmd, conn_url)
-  end
-  if database then
-    table.insert(cmd, "--database"); table.insert(cmd, database)
-  end
-  return cmd
-end
-
 -- The `exec-file` result event carries the SQL text; use its leading keyword to
 -- tell a query apart from a DML even when the binary/driver reports
 -- `affected_rows` as a number (not null) and omits columns/rows for a SELECT.
@@ -391,7 +359,7 @@ local function run_sql(sql, opts)
     return nil
   end
   local tmpfile = write_temp_file(sql)
-  local cmd = vim.list_extend({ binary }, build_cmd(tmpfile, opts))
+  local cmd = vim.list_extend({ binary }, util.exec_file_args(tmpfile, opts))
   local ok_sys, result_obj = pcall(vim.system, cmd, { timeout = SYNC_TIMEOUT_MS })
   if not ok_sys then
     -- Nothing was spawned, so no child can still want the file.
@@ -483,7 +451,7 @@ local function run_async(sql, opts, callbacks)
 
   local tmpfile = write_temp_file(sql)
 
-  local cmd = build_cmd(tmpfile, opts)
+  local cmd = util.exec_file_args(tmpfile, opts)
   log.info("exec-run cmd: " .. log.redact_cmd(cmd))
 
   local events = {}

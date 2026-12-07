@@ -225,31 +225,6 @@ local function extract_connection_directive(filepath)
   return nil
 end
 
---- Build `exec-file` args as an argv list (jobstart's list form — no shell,
---- so values pass through unquoted). Binary is prepended by the caller.
-local function build_cmd(filepath, opts)
-  local cmd = {
-    "exec-file", filepath,
-    "--env", state.current_env or "dev",
-    "--mode", opts.mode or "greedy",
-    "--timeout", tostring(opts.timeout or 30),
-    "--max-rows", tostring(opts.max_rows or 1000),
-    "--json",
-  }
-  -- Only a name that names something goes on the command line. Mirrors
-  -- exec_run.build_cmd: `vim.NIL` (a decoded JSON null) is truthy and would
-  -- be handed to jobstart as a userdata — see util.named.
-  local conn_url = util.named(opts.conn_url)
-  local database = util.named(opts.database)
-  if conn_url then
-    table.insert(cmd, "--connection"); table.insert(cmd, conn_url)
-  end
-  if database then
-    table.insert(cmd, "--database"); table.insert(cmd, database)
-  end
-  return cmd
-end
-
 function M.cancel()
   if not S.is_running or not S.job_id then return end
   S.cancelled = true
@@ -440,7 +415,10 @@ function M.run(opts)
     conn_url = url
   end
 
-  local cmd = vim.list_extend({ binary }, build_cmd(filepath, {
+  -- The row cap is this path's own product choice: a whole-file run keeps the
+  -- progress panel bounded (the panel shows at most MAX_LOG_LINES statements
+  -- and throws rows away anyway). exec_run's default is unlimited.
+  local cmd = vim.list_extend({ binary }, util.exec_file_args(filepath, {
     mode = mode,
     timeout = timeout,
     max_rows = max_rows,

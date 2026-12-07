@@ -271,3 +271,43 @@ describe("util non-finite handling", function()
       vim.json.decode(util.json_encode_safe({ a = shared, b = shared })))
   end)
 end)
+
+describe("util.exec_file_args", function()
+  local state = require("poste-db.state")
+
+  it("builds the shared exec-file argv with the env and defaults", function()
+    local saved = state.current_env
+    state.current_env = nil
+    assert.same({
+      "exec-file", "/tmp/q.sql", "--env", "dev", "--mode", "greedy",
+      "--max-rows", "0", "--json",
+    }, util.exec_file_args("/tmp/q.sql", {}))
+    state.current_env = saved
+  end)
+
+  it("passes timeout and max_rows only when they are real values", function()
+    local saved = state.current_env
+    state.current_env = "prod"
+    assert.same({
+      "exec-file", "a.sql", "--env", "prod", "--mode", "transaction",
+      "--timeout", "5", "--max-rows", "1000", "--json",
+    }, util.exec_file_args("a.sql", { mode = "transaction", timeout = 5, max_rows = 1000 }))
+    -- max_rows 0 is a value (unlimited), not "omit the flag"
+    local zero = util.exec_file_args("a.sql", { max_rows = 0 })
+    assert.equals("0", zero[#zero - 1])
+    state.current_env = saved
+  end)
+
+  it("omits --connection/--database for a blank or null target", function()
+    for _, v in ipairs({ nil, "", vim.NIL }) do
+      local argv = table.concat(util.exec_file_args("a.sql", { conn_url = v, database = v }), " ")
+      assert.is_nil(argv:find("--connection", 1, true))
+      assert.is_nil(argv:find("--database", 1, true))
+    end
+    local argv = util.exec_file_args("a.sql", { conn_url = "pg://h", database = "db" })
+    assert.equals("db", argv[#argv])
+    assert.equals("--database", argv[#argv - 1])
+    assert.equals("pg://h", argv[#argv - 2])
+    assert.equals("--connection", argv[#argv - 3])
+  end)
+end)

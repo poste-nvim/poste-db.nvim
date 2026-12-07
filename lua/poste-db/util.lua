@@ -360,4 +360,42 @@ function M.fuzzy_match(text, pattern, with_positions)
   return true, positions
 end
 
+--- Arguments for `poste exec-file`, without the binary (callers prepend it).
+--- Two modules used to build this list themselves — exec_run for buffer/query
+--- runs and file_exec for whole-file runs — and the copies had already
+--- diverged: one accepted a `timeout` and a `max_rows` override, the other
+--- hardcoded 1000 rows and always sent a timeout. One list here means a flag
+--- added for the binary cannot reach only one of the two paths.
+---
+--- Only a name that names something goes on the command line: a blank
+--- `--database` makes the CLI strip the database from the connection URL, and
+--- `vim.NIL` (a decoded JSON null) is truthy and would reach jobstart as a
+--- userdata. A nil `timeout` omits the flag (the binary's own default).
+--- @param filepath string
+--- @param opts table|nil conn_url, database, mode, timeout, max_rows
+--- @return string[]
+function M.exec_file_args(filepath, opts)
+  opts = opts or {}
+  local cmd = {
+    "exec-file", filepath,
+    "--env", require("poste-db.state").current_env or "dev",
+    "--mode", opts.mode or "greedy",
+  }
+  if opts.timeout ~= nil then
+    cmd[#cmd + 1] = "--timeout"; cmd[#cmd + 1] = tostring(opts.timeout)
+  end
+  cmd[#cmd + 1] = "--max-rows"
+  cmd[#cmd + 1] = tostring(opts.max_rows == nil and 0 or opts.max_rows)
+  cmd[#cmd + 1] = "--json"
+  local conn_url = M.named(opts.conn_url)
+  local database = M.named(opts.database)
+  if conn_url then
+    cmd[#cmd + 1] = "--connection"; cmd[#cmd + 1] = conn_url
+  end
+  if database then
+    cmd[#cmd + 1] = "--database"; cmd[#cmd + 1] = database
+  end
+  return cmd
+end
+
 return M
