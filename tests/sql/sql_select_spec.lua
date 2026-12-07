@@ -48,4 +48,22 @@ describe("select built-in float", function()
     local marks = vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, {})
     assert.equals(1, #marks)
   end)
+
+  it("normalizes null item fields instead of rendering a userdata", function()
+    -- Callers hand the selector decoded rows: a null description used to be
+    -- kept by `or`, then concatenated; a null name reached `:lower()` in the
+    -- search filter. Both now fall back to the documented defaults.
+    selector.select({
+      { key = vim.NIL, name = vim.NIL, description = vim.NIL },
+      { key = "k", name = vim.NIL, description = 7 },
+    }, "Pick", function() end)
+
+    local wins = float_wins()
+    assert.equals(1, #wins)
+    local buf = vim.api.nvim_win_get_buf(wins[1])
+    local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+    assert.falsy(text:find("vim.NIL"))
+    assert.truthy(text:find("1", 1, true))
+    assert.truthy(text:find("k", 1, true))
+  end)
 end)

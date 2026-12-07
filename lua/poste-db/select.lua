@@ -9,6 +9,8 @@
 ---   - table:  key (for submission), name (display), description (secondary)
 local M = {}
 
+local util = require("poste-db.util")
+
 -- nvim_buf_set_extmark rejects the `-1` that add/clear_namespace accept, so the
 -- description highlight needs a real namespace of its own.
 local ns = vim.api.nvim_create_namespace("poste-db-select")
@@ -19,10 +21,14 @@ local function normalize_items(items)
     if type(v) == "string" then
       result[i] = { key = v, name = v, description = "" }
     elseif type(v) == "table" then
+      -- `or` keeps a decoded null (vim.NIL is truthy), and the float picker
+      -- later calls `item.name:lower()` — only a real string may survive.
+      local key = util.named(v.key)
+      local name = util.named(v.name)
       result[i] = {
-        key = v.key or v.name or tostring(i),
-        name = v.name or v.key or tostring(i),
-        description = v.description or "",
+        key = key or name or tostring(i),
+        name = name or key or tostring(i),
+        description = util.named(v.description) or "",
       }
     else
       result[i] = { key = tostring(v), name = tostring(v), description = "" }
