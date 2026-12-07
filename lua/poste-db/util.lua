@@ -149,6 +149,21 @@ function M.result_entry(v)
   return v
 end
 
+--- A decoded list reduced to its table elements, in order. For a listing
+--- (`items`, `tables`) where each entry must be a record: a `[null]`/`[42]`
+--- entry is not a row, and keeping it would render a `?` placeholder (or
+--- journal a success for an entry that carries nothing). Unlike
+--- `result_entry`, which keeps array length stable, this drops non-records.
+--- @param v any
+--- @return table
+function M.records(v)
+  local out = {}
+  for _, entry in ipairs(M.list(v)) do
+    if type(entry) == "table" then out[#out + 1] = entry end
+  end
+  return out
+end
+
 --- 0-based index just past the identifier run that starts at or after the
 --- 0-based cursor column `col`. The "extend the cursor column over the
 --- word" scan shared by go-to-definition (nav/handlers) and introspect

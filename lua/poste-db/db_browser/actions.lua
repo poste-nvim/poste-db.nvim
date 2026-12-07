@@ -522,10 +522,7 @@ function M.show_table_info(buf_line, context)
       core_util.clean_nil(parsed)
       -- Null/scalar `items` entries are not table-info rows; counting them
       -- would render a panel of `?` placeholders.
-      local items = {}
-      for _, raw in ipairs(core_util.list(parsed.items)) do
-        if type(raw) == "table" then items[#items + 1] = raw end
-      end
+      local items = core_util.records(parsed.items)
       if #items == 0 then
         vim.schedule(function()
           notify.warn("Table info: no data returned")

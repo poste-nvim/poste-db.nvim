@@ -239,6 +239,14 @@ describe("util null/list guards", function()
     local arr = { 1, 2, 3 }
     assert.equals(arr, util.list(arr))
   end)
+
+  it("records keeps only table entries of a decoded listing", function()
+    local first, second = { name = "a" }, { name = "b" }
+    assert.same({ first, second },
+      util.records({ first, vim.NIL, 42, "x", second }))
+    assert.same({}, util.records(vim.NIL))
+    assert.same({}, util.records("not a list"))
+  end)
 end)
 
 describe("util non-finite handling", function()

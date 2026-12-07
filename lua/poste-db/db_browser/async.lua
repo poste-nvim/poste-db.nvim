@@ -47,14 +47,9 @@ M._index_columns_suffix = index_columns_suffix
 --- The `items` array of one introspect callback, reduced to its table
 --- elements. A decoded null list and `[null]`/`[42]` entries otherwise raised
 --- on the first `.name`/`.pk` read inside the fetch callback, leaving the node
---- unexpanded with no error the user could see. Non-table entries are not
---- items at all, so they are skipped rather than rendered as a `?` node.
+--- unexpanded with no error the user could see.
 local function items_of(result)
-  local out = {}
-  for _, raw in ipairs(util.list(result and result.items)) do
-    if type(raw) == "table" then out[#out + 1] = raw end
-  end
-  return out
+  return util.records(result and result.items)
 end
 M._items_of = items_of
 

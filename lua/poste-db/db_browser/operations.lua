@@ -129,10 +129,7 @@ function M.show_ddl(node, context)
       -- `"items": null` decodes to the truthy vim.NIL; `[null]`/`[42]`
       -- elements are not items. Both would otherwise reach `items[1].ddl`
       -- (or journal a success for a row that carries nothing).
-      local items = {}
-      for _, raw in ipairs(core_util.list(parsed.items)) do
-        if type(raw) == "table" then items[#items + 1] = raw end
-      end
+      local items = core_util.records(parsed.items)
       if #items == 0 then
         settled = true
         vim.schedule(function()
