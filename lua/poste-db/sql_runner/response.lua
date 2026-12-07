@@ -43,7 +43,11 @@ M.is_ddl = require("poste-db.ddl").is_ddl
 --- USE handling, SET-prelude filtering, then multi-tab or single-result
 --- rendering with per-statement indicator placement.
 function M.handle(deps, parsed)
-  state.log("DEBUG", "SQL on_response called: latency=" .. tostring(parsed.latency_ms or "?") .. " type=" .. (parsed.dialect or "?"))
+  -- `parsed.dialect` comes from a transport-built envelope and can be a
+  -- non-string; this log runs before the protective pcall below, so it must
+  -- never concatenate the raw value.
+  state.log("DEBUG", "SQL on_response called: latency=" .. tostring(parsed.latency_ms or "?")
+    .. " type=" .. (util.named(parsed.dialect) or "?"))
   local ok_cb, err_cb = pcall(function()
     local exec_seq_now = deps.get_exec_seq()
     if deps.current_seq < exec_seq_now then

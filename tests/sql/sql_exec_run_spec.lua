@@ -56,6 +56,18 @@ describe("exec_run", function()
       assert.equals("no such table: missing", body.results[1].error)
     end)
 
+    it("ignores a null or non-string summary dialect", function()
+      -- `ev.dialect or dialect` kept the truthy vim.NIL; the response log
+      -- concatenated it before its pcall and dropped the whole response.
+      for _, bad in ipairs({ vim.NIL, 42, {} }) do
+        local resp = exec_run.build_response({
+          { type = "summary", total_time_ms = 1, dialect = bad },
+        }, "pg://x", "app")
+        assert.equals("string", type(resp.dialect))
+        assert.equals("", resp.dialect)
+      end
+    end)
+
     it("survives a non-finite execution time from a corrupt stream", function()
       -- `1e999` in the wire JSON decodes to math.huge; the old body encode
       -- raised on it inside the response callback, before the request could

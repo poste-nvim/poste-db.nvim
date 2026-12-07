@@ -215,9 +215,12 @@ local function build_response(events, conn, shown_db)
       if ev.status ~= "ok" then failed = failed + 1 end
     elseif ev.type == "summary" then
       total_ms = util.finite_number(ev.total_time_ms, 0)
-      dialect = ev.dialect or dialect
-      connection = ev.connection or connection
-      database = ev.database or database
+      -- `x or fallback` keeps the truthy vim.NIL a decoded null produces, and
+      -- the response log concatenates this field before its own pcall: one
+      -- null dialect dropped the entire response as a generic error.
+      dialect = util.named(ev.dialect) or dialect
+      connection = util.named(ev.connection) or connection
+      database = util.named(ev.database) or database
       -- exec-file sets rolled_back=true when --mode transaction aborted
       -- with a ROLLBACK after a failed statement.
       rolled_back = ev.rolled_back == true or rolled_back
