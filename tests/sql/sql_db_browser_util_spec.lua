@@ -55,4 +55,19 @@ describe("db_browser util run_ddl_and_refresh", function()
     exec_cbs.on_response({ has_error = true, body = "{}" })
     assert.equals(1, refresh_calls, "an SQL failure refreshes once via on_response")
   end)
+
+  it("reads a null or non-table results list without raising", function()
+    local notified = {}
+    vim.notify = function(msg) notified[#notified + 1] = msg end
+    util.run_ddl_and_refresh("CREATE TABLE t (id INT)", "pg-main", context, {
+      success_msg = "created",
+      fail_prefix = "Create table",
+    })
+    assert.has_no.errors(function()
+      exec_cbs.on_response({ has_error = true, body = vim.json.encode({
+        results = { vim.NIL, 42, { error = "boom" } },
+      }) })
+    end)
+    assert.truthy(table.concat(notified, "\n"):find("boom", 1, true))
+  end)
 end)

@@ -181,12 +181,10 @@ function M.run_ddl_and_refresh(sql, conn_name, context, opts)
       -- truthy vim.NIL userdata — table.concat would raise on it).
       local verdict = require("poste-db.verdict")
       local errors = {}
-      if body.results then
-        for _, result in ipairs(body.results) do
-          local text = verdict.error_text(type(result) == "table" and result.error or nil)
-          if text then
-            table.insert(errors, text)
-          end
+      for _, result in ipairs(core_util.list(body.results)) do
+        local text = verdict.error_text(core_util.result_entry(result).error)
+        if text then
+          table.insert(errors, text)
         end
       end
       if resp.has_error or body.has_error or #errors > 0 then
