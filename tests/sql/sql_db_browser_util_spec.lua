@@ -3,11 +3,6 @@
 --- failure reported once via on_error must re-fetch the subtree too — a
 --- notify-only failure used to leave the node stuck on the loading marker
 --- with no children until a manual refresh.
-local saved = {
-  connections = package.loaded["poste-db.connections"],
-  exec_run = package.loaded["poste-db.exec_run"],
-}
-
 local exec_cbs = nil
 package.loaded["poste-db.connections"] = {
   resolve_connection_url = function() return "pg://u:pw@h/db", nil end,
