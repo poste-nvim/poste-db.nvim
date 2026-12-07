@@ -259,6 +259,10 @@ local function is_checksum_table(text)
   return seen
 end
 
+-- Shared with syntax.lua's re-highlighting pass so the two cannot drift.
+M.is_create_table_like = is_create_table_like
+M.is_checksum_table = is_checksum_table
+
 local MYSQL_INTERVAL_FUNCTIONS = {
   date_add = true,
   date_sub = true,
