@@ -65,7 +65,14 @@ function M.carries_resultset(result)
   if type(result) ~= "table" then return false end
   -- Columns or rows decide first: a driver that reports an affected count for
   -- a read must not demote it to "Query OK".
-  if (tonumber(result.row_count) or 0) > 0 then return true end
+  -- A non-finite count is not a count; left as math.huge it would classify
+  -- the statement as a resultset on the strength of a corrupt number. Written
+  -- out here rather than requiring util: this module is deliberately
+  -- dependency-free so every reader can load it without a cycle.
+  local row_count = tonumber(result.row_count)
+  if row_count and row_count ~= math.huge and row_count == row_count and row_count > 0 then
+    return true
+  end
   if type(result.columns) == "table" and #result.columns > 0 then return true end
   if type(result.rows) == "table" and #result.rows > 0 then return true end
   -- Nothing to show: no rows, no columns, and no affected count either. (The

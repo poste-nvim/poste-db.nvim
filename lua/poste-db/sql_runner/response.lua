@@ -51,7 +51,7 @@ function M.handle(deps, parsed)
       return
     end
     state.last_response = parsed
-    deps.entry.elapsed_ms = tonumber(parsed.latency_ms) or 0
+    deps.entry.elapsed_ms = util.finite_number(parsed.latency_ms, 0)
 
     -- DDL detection: buf_content (and visual blocks) may carry leading
     -- directives (`-- @connection`), `###` section markers, blank and
@@ -151,9 +151,9 @@ function M.handle(deps, parsed)
           local single_data = {
             type = "resultset",
             results = { result },
-            total_rows = tonumber(result.row_count) or 0,
-            total_affected = tonumber(result.affected_rows) or 0,
-            total_execution_time_ms = tonumber(result.execution_time_ms) or 0,
+            total_rows = util.finite_number(result.row_count, 0),
+            total_affected = util.finite_number(result.affected_rows, 0),
+            total_execution_time_ms = util.finite_number(result.execution_time_ms, 0),
             connection = result.connection or parsed.connection,
             database = parsed.database,
             dialect = parsed.dialect,

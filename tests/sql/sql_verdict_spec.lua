@@ -100,6 +100,13 @@ describe("verdict.carries_resultset", function()
     assert.is_false(carries("x"))
   end)
 
+  it("does not treat a non-finite row count as rows", function()
+    -- `1e999` in the wire JSON decodes to math.huge; it must not classify a
+    -- count-less result as a resultset on the strength of a corrupt number.
+    assert.is_false(carries({ row_count = math.huge }))
+    assert.is_false(carries({ row_count = 0 / 0 }))
+  end)
+
   it("treats an explicit null columns list as no columns", function()
     -- `#(columns or {})` kept the truthy vim.NIL and raised on the userdata;
     -- a null column list is "no columns", not a crash.

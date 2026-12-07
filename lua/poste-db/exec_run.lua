@@ -215,7 +215,7 @@ local function build_response(events, conn, shown_db)
       local res = {
         columns = ev.columns or {},
         rows = ev.rows or {},
-        row_count = tonumber(ev.row_count) or 0,
+        row_count = util.finite_number(ev.row_count, 0),
         affected_rows = util.affected_rows(ev.affected_rows),
         execution_time_ms = util.finite_number(ev.execution_time_ms, 0),
       }

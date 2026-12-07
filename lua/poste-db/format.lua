@@ -658,7 +658,7 @@ function M.format_dataset(r)
       local failed, err_text = verdict.classify(res)
       if failed then
         has_err = true
-        local ms = tonumber(res.execution_time_ms) or 0
+        local ms = util.finite_number(res.execution_time_ms, 0)
         local msg
         if #results > 1 then
           msg = string.format("  Statement %d: ERROR · %s · %dms", i, err_text, ms)
@@ -667,8 +667,8 @@ function M.format_dataset(r)
         end
         table.insert(lines, msg)
       else
-        local affected = tonumber(res.affected_rows) or 0
-        local ms = tonumber(res.execution_time_ms) or 0
+        local affected = util.finite_number(res.affected_rows, 0)
+        local ms = util.finite_number(res.execution_time_ms, 0)
         local msg
         if #results > 1 then
           msg = string.format("  Statement %d: %s · %dms", i,
