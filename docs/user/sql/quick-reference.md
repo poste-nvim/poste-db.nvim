@@ -1,6 +1,6 @@
 # SQL Quick Reference
 
-> `.sql` / `.mysql` / `.sqlite` file syntax cheatsheet
+> `.sql` / `.sqlite` file syntax cheatsheet
 
 ---
 
@@ -70,9 +70,9 @@ Unknown `{{VAR}}` references stay literal.
 | `j` / `k` | Move up/down one row |
 | `0` / `$` | First/last column in current row |
 | `gg` / `G` | First/last row |
-| `H` | Jump to header row |
-| `Ctrl+f` / `Ctrl+b` | Page down/up |
-| `/` | Search within result set |
+| `H` / `L` | Previous/next page |
+| `<leader>/` | Search within result set |
+| `<leader>cr` | Clear filter/search |
 | `K` | Float preview long text / JSON |
 | `q` | Close result panel |
 | `<Tab>` / `<S-Tab>` | Switch multi-result tabs |
@@ -86,7 +86,7 @@ Unknown `{{VAR}}` references stay literal.
 | `<CR>` | Expand/collapse node; leaf node previews data |
 | `r` | Refresh current node |
 | `/` | Search filter |
-| `d` | Generate DESCRIBE query |
+| `y` | Yank node (DESCRIBE for a table) |
 | `q` | Close browser |
 
 ---
