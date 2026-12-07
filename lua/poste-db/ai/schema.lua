@@ -173,9 +173,10 @@ function M.auto_context(text, scope, cb)
     end
     local tables, capped = {}, 0
     for _, item in ipairs(items) do
-      if type(item) == "table" and item.name then
+      local name = type(item) == "table" and util.named(item.name) or nil
+      if name then
         if #tables < MAX_TABLES then
-          tables[#tables + 1] = { name = item.name, comment = item.comment }
+          tables[#tables + 1] = { name = name, comment = util.named(item.comment) }
         else
           capped = capped + 1
         end

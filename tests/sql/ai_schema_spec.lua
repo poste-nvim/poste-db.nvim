@@ -128,6 +128,23 @@ describe("poste-db.ai.schema", function()
     assert.is_nil(got)
   end)
 
+  it("skips nameless table items and non-string comments", function()
+    async.run_introspect = function(_c, kind, _s, _t, _d, cb)
+      if kind == "tables" then
+        cb({ items = { { name = vim.NIL }, { name = 42 }, { name = "users", comment = 7 } } })
+      else
+        cb({ items = { { name = "id", type = "int" } } })
+      end
+    end
+    local got
+    assert.has_no.errors(function()
+      schema._test.auto_context("show users", { connection = "c", database = "d" },
+        function(md) got = md end)
+    end)
+    assert.truthy(got:find("- users: id: int", 1, true), got)
+    assert.falsy(got:find("vim.NIL"))
+  end)
+
   -- A transient introspect failure (nil items) used to be cached as an empty
   -- schema: the second request hit that entry and rendered a block with zero
   -- tables, so the session never retried. A successful empty listing stays
