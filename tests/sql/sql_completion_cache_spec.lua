@@ -88,6 +88,65 @@ describe("completion schema cache", function()
     vim.wait(500, function() return finished end)
     assert.is_true(finished, "a raise must flush the queued callbacks with the exit default")
   end)
+
+  it("aborts an in-flight fetch on clear_cache so its waiters are not stranded", function()
+    -- A fetch that is still running when DDL invalidates the cache can never
+    -- deliver: clear_cache bumps the epoch, so the job's stdout is dropped and
+    -- it never flushes. Every callback queued behind it hung, and because
+    -- `fetching[fkey]` stayed true nothing ever re-fetched that key — the
+    -- first completion after a CREATE/ALTER returned an empty list for the
+    -- rest of the session.
+    local started = 0
+    vim.fn.jobstart = function()
+      started = started + 1
+      return 1  -- job accepted, but stdout/exit never arrive
+    end
+    local finished = false
+    data.ensure_columns("metrics", function() finished = true end)
+    assert.equals(1, started)
+    assert.is_false(finished)
+
+    data.clear_cache()
+    assert.is_true(finished, "clear_cache must flush the waiters of the fetch it aborts")
+
+    -- ...and the key must be fetchable again instead of queueing on the dead job.
+    data.ensure_columns("metrics", function() finished = true end)
+    assert.equals(2, started, "a fetch after clear_cache must start a new job")
+
+    -- Leave no in-flight key behind for the next test.
+    data.clear_cache()
+  end)
+
+  it("keeps a stale job's exit from flushing a newer fetch of the same key", function()
+    -- The watchdog/on_exit of an aborted job used to look only at
+    -- `fetching[key]`, so it flushed whichever callbacks held the key *now* —
+    -- a healthy slow second fetch was killed by the first job's leftovers.
+    -- Distinct job ids per start: clear_cache stops `inflight[key]`, and a
+    -- constant id would make the second job look like the first one's owner.
+    local exits = {}
+    local next_id = 0
+    vim.fn.jobstart = function(_, opts)
+      next_id = next_id + 1
+      exits[next_id] = opts.on_exit
+      return next_id
+    end
+    local first_done, second_done = false, false
+    data.ensure_columns("metrics", function() first_done = true end)
+    data.clear_cache()
+    assert.is_true(first_done)
+
+    data.ensure_columns("metrics", function() second_done = true end)
+    -- The first job's exit arrives late; it must not touch the second fetch.
+    exits[1](1, 0)
+    assert.is_false(second_done, "a stale job must not flush the current fetch's waiters")
+
+    exits[2](2, 0)
+    vim.wait(500, function() return second_done end)
+    assert.is_true(second_done)
+
+    -- Leave no in-flight key behind for the next test.
+    data.clear_cache()
+  end)
 end)
 
 --- Item 22 follow-up: the connection-name cache had the same authority

@@ -167,6 +167,43 @@ M.SQL_FUNCTIONS = SQL_FUNCTIONS
 local cache = {}
 local cache_epoch = 0
 
+-- In-flight/callback registries shared by all ensure_* fetchers. Keys are
+-- namespaced per fetcher ("tables:", "dbs:", ...) so unrelated fetches never
+-- collide even when their cache keys do. Declared above clear_cache, which
+-- aborts in-flight fetches: a later `local` would read as nil there.
+local fetching = {}
+local callbacks = {}
+-- Per-key failure value, recorded so an out-of-band flush (clear_cache) can
+-- deliver what that fetcher's waiters expect instead of a bare nil.
+local fail_values = {}
+-- job id per in-flight fetch key. `fetching[key]` alone cannot tell WHICH job
+-- owns the key, so a stale job's on_exit/watchdog flushed the callbacks of a
+-- newer job that had reused the same key.
+local inflight = {}
+
+--- Run every queued callback for `key` synchronously (pre-job failure paths).
+local function flush_now(key, value)
+  fetching[key] = false
+  inflight[key] = nil
+  fail_values[key] = nil
+  local cbs = callbacks[key] or {}
+  callbacks[key] = nil
+  for _, cb in ipairs(cbs) do cb(value) end
+end
+
+--- Run every queued callback for `key` on the next scheduler tick. Marks the
+--- fetch finished synchronously so on_exit skips an already-flushed job.
+local function flush_scheduled(key, value)
+  fetching[key] = false
+  inflight[key] = nil
+  fail_values[key] = nil
+  vim.schedule(function()
+    local cbs = callbacks[key] or {}
+    callbacks[key] = nil
+    for _, cb in ipairs(cbs) do cb(value) end
+  end)
+end
+
 function M.get_cache() return cache end
 
 --- Clear the schema cache for a connection.
@@ -180,6 +217,21 @@ function M.clear_cache(conn)
   if not conn or conn == "" then
     local ctx = M.resolve_current_context()
     conn = ctx and ctx.connection
+  end
+  -- In-flight fetches for this connection must die with the cache: their
+  -- stdout is dropped by the epoch guard below, so a callback queued behind
+  -- one (`if fetching[fkey] then queue_cb(...)`) would wait on a job that can
+  -- never write the cache and never flush — the first completion after DDL
+  -- returned an empty list and nothing ever re-fetched.
+  for fkey in pairs(fetching) do
+    if fetching[fkey] then
+      local job = inflight[fkey]
+      if job then pcall(vim.fn.jobstop, job) end
+      -- Each fetcher has its own failure value (`dbs:` waiters expect a
+      -- list, the rest ignore it); a bare nil would make a databases
+      -- callback index nil.
+      flush_now(fkey, fail_values[fkey])
+    end
   end
   if not conn then return end
   -- Cache keys are `<conn>/<db>`, `<conn>/<db>/db:<name>` and
@@ -270,31 +322,6 @@ end
 -- Shared introspect-fetch scaffold
 ---------------------------------------------------------------------------
 
--- In-flight/callback registries shared by all ensure_* fetchers. Keys are
--- namespaced per fetcher ("tables:", "dbs:", ...) so unrelated fetches never
--- collide even when their cache keys do.
-local fetching = {}
-local callbacks = {}
-
---- Run every queued callback for `key` synchronously (pre-job failure paths).
-local function flush_now(key, value)
-  fetching[key] = false
-  local cbs = callbacks[key] or {}
-  callbacks[key] = nil
-  for _, cb in ipairs(cbs) do cb(value) end
-end
-
---- Run every queued callback for `key` on the next scheduler tick. Marks the
---- fetch finished synchronously so on_exit skips an already-flushed job.
-local function flush_scheduled(key, value)
-  fetching[key] = false
-  vim.schedule(function()
-    local cbs = callbacks[key] or {}
-    callbacks[key] = nil
-    for _, cb in ipairs(cbs) do cb(value) end
-  end)
-end
-
 local function queue_cb(key, cb)
   callbacks[key] = callbacks[key] or {}
   table.insert(callbacks[key], cb)
@@ -303,6 +330,7 @@ end
 --- Resolve the binary + connection URL every fetcher needs; flushes `key`
 --- with `fail_value` and returns nil when either is missing.
 local function resolve_fetch_target(key, connection, fail_value)
+  fail_values[key] = fail_value
   local binary = M.find_binary()
   if not binary then flush_now(key, fail_value); return nil end
   local url = resolve_conn_url(connection)
@@ -324,31 +352,40 @@ local INTROSPECT_TIMEOUT_MS = 15000
 
 local function start_introspect_job(key, args, on_items, exit_default)
   local epoch = cache_epoch
+  local job
   -- jobstart raises E475 when the binary vanished between find_binary and
   -- this call; unwrapped, the raise escaped into whatever triggered the
   -- fetch instead of flushing the waiters the way a dead job's on_exit does
-  local ok_job, job = pcall(vim.fn.jobstart, args, {
-    stdout_buffered = true,
-    on_stdout = function(_, data)
-      if epoch ~= cache_epoch then return end
-      data = util.ensure_job_data(data)
-      if #data == 0 then return end
-      local ok, parsed = pcall(vim.json.decode, table.concat(data, "\n"))
-      local items = (ok and parsed and parsed.items) and parsed.items or nil
-      on_items(items, function(value) flush_scheduled(key, value) end)
-    end,
-    on_exit = function(_, _code)
-      if fetching[key] then
-        flush_scheduled(key, exit_default)
-      end
-    end,
-  })
+  local ok_job = pcall(function()
+    job = vim.fn.jobstart(args, {
+      stdout_buffered = true,
+      on_stdout = function(_, data)
+        if epoch ~= cache_epoch then return end
+        data = util.ensure_job_data(data)
+        if #data == 0 then return end
+        local ok, parsed = pcall(vim.json.decode, table.concat(data, "\n"))
+        local items = (ok and parsed and parsed.items) and parsed.items or nil
+        on_items(items, function(value) flush_scheduled(key, value) end)
+      end,
+      on_exit = function(_, _code)
+        -- Same ownership rule as the watchdog: a job whose key was already
+        -- flushed and re-taken must not deliver its exit_default to the new
+        -- fetch's waiters.
+        if inflight[key] == job then
+          flush_scheduled(key, exit_default)
+        end
+      end,
+    })
+  end)
   if not ok_job or job <= 0 then
     flush_scheduled(key, exit_default)
     return
   end
+  inflight[key] = job
   vim.defer_fn(function()
-    if fetching[key] then
+    -- Only the job that still owns the key may time it out; a watchdog left
+    -- over from an earlier fetch would otherwise kill a healthy slow one.
+    if inflight[key] == job then
       pcall(vim.fn.jobstop, job)
       flush_scheduled(key, exit_default)
     end
