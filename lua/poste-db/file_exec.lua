@@ -297,8 +297,11 @@ local function handle_line(line)
   elseif event_type == "result" then
     local seq = event.seq
     local status = event.status
-    local row_count = event.row_count or 0
-    local elapsed = event.execution_time_ms or 0
+    -- An out-of-range `1e999` decodes to math.huge, which string.format("%d")
+    -- renders as int64 max and sql_log's encode refuses outright (dropping the
+    -- whole journal line); a corrupt timing is not a timing.
+    local row_count = util.finite_number(event.row_count, 0)
+    local elapsed = util.finite_number(event.execution_time_ms, 0)
     local sql = event.sql or ""
     local stmt_type = classify_stmt(sql)
     S.stmt_counts[stmt_type] = S.stmt_counts[stmt_type] + 1
@@ -337,7 +340,7 @@ local function handle_line(line)
     S.total = tonumber(event.total) or S.total
     S.n_succeeded = event.succeeded or S.n_succeeded
     S.n_failed = event.failed or S.n_failed
-    S.total_affected = event.total_affected or S.total_affected
+    S.total_affected = util.finite_number(event.total_affected, S.total_affected)
     S.rolled_back = event.rolled_back or false
     S.is_running = false
     S.summary_seen = true
@@ -529,6 +532,7 @@ end
 --- Internals exposed for the specs.
 M._test = {
   extract_connection_directive = extract_connection_directive,
+  handle_line = handle_line,
 }
 
 return M

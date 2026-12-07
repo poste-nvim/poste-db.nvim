@@ -17,6 +17,21 @@ describe("file_exec", function()
     end)
   end)
 
+  describe("handle_line", function()
+    it("coerces a non-finite result time instead of poisoning the journal", function()
+      -- `1e999` on the wire decodes to math.huge: fmt_time printed int64 max
+      -- milliseconds and sql_log's encode then dropped the whole entry.
+      local handle = file_exec._test.handle_line
+      local ok = pcall(handle,
+        '{"type":"result","seq":1,"status":"ok","sql":"SELECT 1",'
+        .. '"row_count":1e999,"execution_time_ms":1e999}')
+      assert.is_true(ok)
+      ok = pcall(handle,
+        '{"type":"summary","total":1,"succeeded":1,"failed":0,"total_affected":1e999}')
+      assert.is_true(ok, "a corrupt summary must not raise")
+    end)
+  end)
+
   describe("cancellation", function()
     it("cancel works without active job", function()
       local ok = pcall(file_exec.cancel)
