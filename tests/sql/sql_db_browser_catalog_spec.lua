@@ -177,5 +177,18 @@ describe("db_browser catalog", function()
       assert.equals(2, #maps)
       assert.equals(1, maps[2].a)
     end)
+
+    it("keys a null/empty column name by position instead of vim.NIL", function()
+      -- A null column name used to become the map key (userdata), so callers
+      -- reading `.name` saw nothing; an empty name made the key `""`.
+      local maps = catalog.result_to_maps({
+        columns = { { name = vim.NIL }, { name = "" }, { name = 7 } },
+        rows = { { "a", "b", "c" } },
+      })
+      assert.equals("a", maps[1]["1"])
+      assert.equals("b", maps[1]["2"])
+      assert.equals("c", maps[1]["3"])
+      assert.is_nil(maps[1].name)
+    end)
   end)
 end)

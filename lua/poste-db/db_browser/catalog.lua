@@ -185,13 +185,19 @@ function M.result_to_maps(r)
   local columns, rows = util.list(r.columns), util.list(r.rows)
   if #columns == 0 or #rows == 0 then return maps end
   local names = {}
-  for _, c in ipairs(columns) do
-    table.insert(names, util.result_entry(c).name)
+  for i, c in ipairs(columns) do
+    -- A column name is decoded wire data: null (truthy vim.NIL), empty or a
+    -- number became the map KEY, so the value was unreachable by the name
+    -- every reader asks for. Fall back to the 1-based position, the same
+    -- answer used for a row with more values than columns.
+    names[i] = util.named(util.result_entry(c).name) or tostring(i)
   end
   for _, raw_row in ipairs(rows) do
     local row = util.result_entry(raw_row)
     local m = {}
     for i, val in ipairs(row) do
+      -- A row with more values than columns still gets a positional key;
+      -- an empty key would be rejected by the table assignment.
       m[names[i] or tostring(i)] = val
     end
     table.insert(maps, m)
