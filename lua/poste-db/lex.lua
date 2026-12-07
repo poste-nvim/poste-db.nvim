@@ -298,11 +298,11 @@ end
 --- next line is another), `start > finish` — there is no section to return,
 --- and callers that need content must treat that as empty rather than slice.
 ---
---- The four modules that used to carry this scan (this one, statement,
---- introspect/detect, nav/detect, completion) had drifted: marker matching
---- went through `constants.is_section_marker` everywhere but one, and a
---- cursor on a marker was read as "the section above" by some and "the
---- section below" by others.
+--- Five modules used to carry their own copy of this scan (statement,
+--- introspect/detect, nav/detect, completion and insert_hint). They had
+--- drifted: marker matching went through `constants.is_section_marker`
+--- everywhere but one, and a cursor on a marker was read as "the section
+--- above" by some and "the section below" by others.
 --- @param lines string[]
 --- @param line_num number
 --- @return number start
