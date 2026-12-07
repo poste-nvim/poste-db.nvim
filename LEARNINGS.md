@@ -965,3 +965,16 @@ the same arithmetic in its title offset.
 highlight offset points into a built line, accumulate `#segment` as the line
 is assembled. A test should slice the line with the reported offset and
 compare the visible text, not just assert the numbers.
+
+## 52. A control byte measures and paints differently
+
+`width.display_width("\t")` charges 8 cells (nvim's default tab stop), but a
+dataset row still contains the raw TAB, so the buffer paints it as a tab stop
+while the calculated padding already reserved 8 cells somewhere else. A row
+measured 19 cells and rendered 13: every border after it shifted and the
+stored cell byte offsets pointed at the wrong painted cell.
+
+**Rule**: flatten control bytes to a visible, one-cell glyph (`TAB -> ␉`)
+before measuring, padding, and writing. The gate belongs at the row-cell
+boundary, so headers and data cells share it. Note that Neovim's LuaJIT has no
+`utf8` global; encode the glyph bytes directly.
