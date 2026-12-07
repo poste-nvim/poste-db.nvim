@@ -109,6 +109,16 @@ describe("layout helpers", function()
     assert.is_true(pcall(layout.progress, vim.NIL, 5))
   end)
 
+  it("dynamic_line/space_between/cell survive absurd widths and null text", function()
+    -- `container_width = 1e999` is math.huge: string.rep allocated until
+    -- "not enough memory". A null text, in cell(), rendered the literal
+    -- "vim.NIL" into the dialog.
+    assert.is_true(pcall(layout.dynamic_line, { text = "x", container_width = 1e999 }))
+    assert.is_true(pcall(layout.space_between, "a", "b", { width = 1e999 }))
+    assert.equals("     ", layout.cell(vim.NIL, 5))
+    assert.is_true(pcall(layout.dynamic_line, { text = vim.NIL, container_width = 10 }))
+  end)
+
   it("keymaps strips the trailing separator but keeps an empty line whole", function()
     local with_entries = layout.keymaps({ mapping = { { key = "q", label = "quit" } } })
     assert.equals("    [q quit]", with_entries.lines[1])

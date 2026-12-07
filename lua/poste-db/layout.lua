@@ -1,6 +1,25 @@
 --- vendored from poste.nvim@5b3759e lua/poste/layout.lua (family dissolution).
 local M = {}
 
+--- No real terminal draws more than this in one line; a width beyond it is
+--- a corrupt value (1e999 decodes to math.huge), not a request to allocate.
+local MAX_RENDER_WIDTH = 10000
+
+--- A caller-supplied width: finite, non-negative, clamped. `string.rep` with
+--- math.huge died with "not enough memory".
+local function sane_width(n, default)
+  n = tonumber(n) or default
+  if n ~= n or n < 0 then return default end
+  return math.min(math.floor(n), MAX_RENDER_WIDTH)
+end
+
+--- Display text of a field that may be a decoded null or scalar.
+local function display_text(v)
+  if v == nil or v == vim.NIL then return "" end
+  if type(v) == "string" then return v end
+  return tostring(v)
+end
+
 local state = nil
 local function get_state()
   if not state then state = require("poste-db.state") end
@@ -122,8 +141,7 @@ M.pad = pad
 ---@param width number
 ---@return string
 function M.cell(text, width)
-  local s = tostring(text)
-  return pad(s, width)
+  return pad(display_text(text), sane_width(width, 0))
 end
 
 --- Dynamic line that fills a container width. Truncates with ellipsis if text exceeds.
@@ -135,10 +153,10 @@ end
 ---  - truncate_at: "left"|"mid"|"right" (optional, default "right")
 ---@return string
 function M.dynamic_line(opts)
-  local text = opts.text or ""
-  local cw = opts.container_width or 60
-  local pad_left = (opts.padding and opts.padding.left) or 0
-  local pad_right = (opts.padding and opts.padding.right) or 0
+  local text = display_text(opts.text)
+  local cw = sane_width(opts.container_width, 60)
+  local pad_left = sane_width(opts.padding and opts.padding.left, 0)
+  local pad_right = sane_width(opts.padding and opts.padding.right, 0)
   local ellipsis = opts.ellipsis or "..."
   local truncate_at = opts.truncate_at or "right"
   local content_width = cw - pad_left - pad_right
@@ -174,11 +192,11 @@ end
 ---@return string[]
 function M.space_between(left, right, opts)
   opts = opts or {}
-  local width = opts.width or 60
-  local left_dw = vim.fn.strdisplaywidth(left)
-  local right_dw = vim.fn.strdisplaywidth(right)
+  local width = sane_width(opts.width, 60)
+  local left_dw = vim.fn.strdisplaywidth(display_text(left))
+  local right_dw = vim.fn.strdisplaywidth(display_text(right))
   local gap = math.max(0, width - left_dw - right_dw)
-  return { left .. string.rep(" ", gap) .. right }
+  return { display_text(left) .. string.rep(" ", gap) .. display_text(right) }
 end
 
 --- Multi-column layout. Each column has a title and items.
