@@ -268,6 +268,7 @@ function M.columns(cols, opts)
 
   for i = 1, max_rows do
     local parts = {}
+    local byte_pos = 0
     for j, col in ipairs(cols) do
       local cw = j == n and last_col_width or col_width
       local item
@@ -281,22 +282,18 @@ function M.columns(cols, opts)
       else
         item = items[i] or ""
       end
-      local padded = M.cell(item, cw)
+      local shown = display_text(item)
+      local padded = M.cell(shown, cw)
       table.insert(parts, padded)
       if is_title then
-        local offset = 0
-        for k = 1, j - 1 do
-          local kw = k == n and last_col_width or col_width
-          offset = offset + kw + 1
-        end
-        local dw = vim.fn.strdisplaywidth(item)
         table.insert(highlights, {
           line = i - 1,
-          col_start = offset,
-          col_end = offset + dw,
+          col_start = byte_pos,
+          col_end = byte_pos + #shown,
           hl_group = title_hl,
         })
       end
+      byte_pos = byte_pos + #padded + 1
     end
     table.insert(lines, table.concat(parts, " "))
   end
@@ -365,10 +362,9 @@ function M.section_title(opts)
   local hl = hl_or(opts.hl, "PosteCoreLayoutSectionTitle")
   local prefix = string.rep(" ", indent)
   local line = prefix .. text
-  local dw = vim.fn.strdisplaywidth(text)
   return {
     lines = { line },
-    highlights = { { line = 0, col_start = indent, col_end = indent + dw, hl_group = hl } },
+    highlights = { { line = 0, col_start = indent, col_end = #line, hl_group = hl } },
   }
 end
 

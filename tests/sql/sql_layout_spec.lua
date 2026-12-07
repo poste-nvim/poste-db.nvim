@@ -137,6 +137,16 @@ describe("layout helpers", function()
     assert.truthy(line:find("0/10 0%%"))
   end)
 
+  it("title highlights use byte columns, so CJK titles cover whole characters", function()
+    local title = layout.section_title({ text = "中文", indent = 2 })
+    local h = title.highlights[1]
+    assert.equals("中文", title.lines[1]:sub(h.col_start + 1, h.col_end))
+
+    local col = layout.columns({ { title = "中文", items = { "x" } } }, { width = 20 })
+    local hl = col.highlights[1]
+    assert.equals("中文", col.lines[1]:sub(hl.col_start + 1, hl.col_end))
+  end)
+
   it("keymaps strips the trailing separator but keeps an empty line whole", function()
     local with_entries = layout.keymaps({ mapping = { { key = "q", label = "quit" } } })
     assert.equals("    [q quit]", with_entries.lines[1])
