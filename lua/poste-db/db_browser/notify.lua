@@ -5,7 +5,11 @@
 --- goes through this module instead so it never blocks the user: INFO/WARN are
 --- shown as auto-dismissing flash floats. ERROR stays on `vim.notify` so real
 --- failures remain visible in the message area.
+---
+--- `vim.notify` is resolved on every call, never cached: the db_browser specs
+--- stub the global and must keep seeing their stub.
 
+local const = require("poste-db.constants")
 local flash = require("poste-db.db_browser.flash")
 
 local M = {}
@@ -22,8 +26,12 @@ function M.warn(msg)
   flash.flash(msg, 3)
 end
 
--- Failures are notified directly with vim.notify(..., ERROR, { title =
--- PLUGIN_TITLE }) at every call site — no facade. Keep it that way until a
--- real M.error with callers lands; the one this file used to carry had none.
+--- Failure feedback — blocks on purpose: a real failure must stay on screen
+--- until acknowledged, so this goes through `vim.notify` rather than a
+--- self-dismissing float.
+---@param msg string
+function M.error(msg)
+  vim.notify(msg, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+end
 
 return M

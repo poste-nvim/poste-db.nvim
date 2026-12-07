@@ -6,7 +6,6 @@ local util = require("poste-db.db_browser.util")
 local core_util = require("poste-db.util")
 local notify = require("poste-db.db_browser.notify")
 local ops_sql = require("poste-db.db_browser.ops_sql")
-local const = require("poste-db.constants")
 
 local HEADER_LINES = icons.HEADER_LINES
 
@@ -179,7 +178,7 @@ execute_table_select = function(node, context)
   local connections = require("poste-db.connections")
   local url, err = connections.resolve_connection_url(conn)
   if not url then
-    vim.notify("Connection '" .. conn .. "' not found: " .. (err or "unknown"), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Connection '" .. conn .. "' not found: " .. (err or "unknown"))
     return
   end
 
@@ -237,13 +236,13 @@ execute_table_select = function(node, context)
     end,
     on_error = function(message)
       vim.schedule(function()
-        vim.notify("Query failed for '" .. node.name .. "': " .. message, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+        notify.error("Query failed for '" .. node.name .. "': " .. message)
       end)
     end,
   })
 
   if not job_id or job_id <= 0 then
-    vim.notify("Failed to start poste job", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Failed to start poste job")
   end
 end
 
@@ -488,7 +487,7 @@ function M.show_table_info(buf_line, context)
   local connections = require("poste-db.connections")
   local url, url_err = connections.resolve_connection_url(conn)
   if not url then
-    vim.notify("Table info: " .. (url_err or "unknown error"), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Table info: " .. (url_err or "unknown error"))
     return
   end
 

@@ -9,6 +9,13 @@ local util = require("poste-db.util")
 
 local M = {}
 
+-- Resolved at call time, not module load: the db_browser.notify -> flash ->
+-- theme chain needs the full plugin state, and specs load this module with
+-- `poste-db.db_browser.tree` stubbed precisely to avoid that chain.
+local function notify()
+  return require("poste-db.db_browser.notify")
+end
+
 --- Render hook fired after a prefetch completes, so counts become visible
 --- without the user expanding the node. Set by db_browser.init.
 --- @type function|nil
@@ -54,7 +61,7 @@ function M.run_introspect(conn_name, introspect_type, schema, table_name, databa
   local url, err = connections.resolve_connection_url(conn_name)
   if not url then
     vim.schedule(function()
-      vim.notify("Introspect failed: " .. (err or "unknown error"), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      notify().error("Introspect failed: " .. (err or "unknown error"))
       callback(nil)
     end)
     sql_log.record({
@@ -139,7 +146,7 @@ function M.run_introspect(conn_name, introspect_type, schema, table_name, databa
       if code ~= 0 then
         vim.schedule(function()
           local err_text = table.concat(stderr_buf, "\n")
-          vim.notify("Introspect failed: " .. (err_text ~= "" and err_text or "exit " .. code), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+          notify().error("Introspect failed: " .. (err_text ~= "" and err_text or "exit " .. code))
         end)
         parsed_result = nil
       end
@@ -161,7 +168,7 @@ function M.run_introspect(conn_name, introspect_type, schema, table_name, databa
     on_error = function(msg)
       journal("error", msg)
       vim.schedule(function()
-        vim.notify("Introspect error: " .. msg, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+        notify().error("Introspect error: " .. msg)
         callback(nil)
       end)
     end,

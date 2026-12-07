@@ -8,7 +8,6 @@ local util = require("poste-db.db_browser.util")
 local core_util = require("poste-db.util")
 local compat = require("poste-db.compat")
 local notify = require("poste-db.db_browser.notify")
-local const = require("poste-db.constants")
 
 local HEADER_LINES = icons.HEADER_LINES
 local M = {}
@@ -85,7 +84,7 @@ function M.show_ddl(node, context)
   local connections = require("poste-db.connections")
   local url, url_err = connections.resolve_connection_url(conn)
   if not url then
-    vim.notify("DDL: " .. (url_err or "unknown error"), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("DDL: " .. (url_err or "unknown error"))
     return
   end
 

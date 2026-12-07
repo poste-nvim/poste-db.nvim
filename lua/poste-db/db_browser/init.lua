@@ -8,7 +8,6 @@ local util = require("poste-db.db_browser.util")
 local HEADER_LINES = require("poste-db.db_browser.icons").HEADER_LINES
 local notify = require("poste-db.db_browser.notify")
 local yank = require("poste-db.db_browser.yank")
-local const = require("poste-db.constants")
 
 local M = {}
 
@@ -225,10 +224,10 @@ local function start_copy(buf_line)
   local tgt_dialect = util.connection_dialect(target_conn_name, root_nodes)
 
   if src_dialect ~= tgt_dialect then
-    vim.notify(string.format(
+    notify.error(string.format(
       "Cannot copy: dialect mismatch (%s → %s). Both must be the same dialect.",
       src_dialect, tgt_dialect
-    ), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    ))
     return
   end
 
@@ -530,7 +529,7 @@ local function setup_browser_buffer()
             end,
           })
         end, function(err)
-          vim.notify("Failed to enumerate objects for paste: " .. tostring(err), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+          notify.error("Failed to enumerate objects for paste: " .. tostring(err))
         end)
       elseif entry.kind == "table" or entry.kind == "view" then
         copy_mod.paste_objects(entry, {
