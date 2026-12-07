@@ -854,3 +854,38 @@ so every detect/complete caller inherits the guard.
 **Rule**: prefer a type-safe shared helper or a single ingress over a
 per-caller `if`. When two readers of the same wire shape differ, the
 unguarded one is the bug, not a style difference.
+
+## 44. The null guard is per level, and the second level is the one missed
+
+The result envelope has four array-shaped levels: `results`, `res.columns`,
+`res.rows`, and each row. `format.plan_resultset_layout` guarded nulls on the
+first two but a scalar `rows` (`"rows": 42`) still reached `#rows`; the
+dataset store normalized `results` but not `rows`; the AI action guarded the
+list but indexed `[null]` elements. Every pass fixed the level the last pass
+tested and left the next one raw, because the fixture only carried the shape
+the previous bug reported.
+
+**Rule**: guard list *and* element at every level a reader walks, and test
+each level with `null` and with a scalar. `util.list` for a list,
+`util.result_entry` for an element — never `x or {}` and never a truthiness
+test, which keeps the truthy `vim.NIL`.
+
+## 45. Enumerating call sites is not normalizing them
+
+The audit committed "normalize at the single store" (`987f8d8`) and then
+repeated the bug three levels down (`137f19e`), because the store wrote back
+`data.results` but left `res.rows` and the row elements untouched. The
+comment said "every reader is safe" while the loop only replaced one field.
+
+**Rule**: when a comment claims a seam protects its readers, enumerate the
+fields those readers actually touch and assert each one in a test. A
+normalizing loop is only as wide as its body.
+
+## 46. `%s`, `..` and `:lower()` are the same bug wearing different clothes
+
+`ai/mentions` formatted `%s` on a null field, `ai/commands` concatenated a
+null dialect, and `select.normalize_items` passed a null name to `:lower()`.
+Each looked like a different bug. The cause was one rule applied unevenly:
+a decoded null is `vim.NIL`, truthy, and not a string. `util.named` is the
+one gate for "this field must be a non-empty string"; use it before any
+format/concatenate/case-fold, not after.
