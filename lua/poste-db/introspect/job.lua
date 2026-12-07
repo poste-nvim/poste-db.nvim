@@ -1,12 +1,13 @@
 --- Introspection --- async job runner for table/column introspection.
 local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 
 function M.decode_json_table(output, failure_message)
   local ok, parsed = pcall(vim.json.decode, output)
   if not ok or type(parsed) ~= "table" then
-    vim.notify(failure_message, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error(failure_message)
     return nil
   end
   return parsed

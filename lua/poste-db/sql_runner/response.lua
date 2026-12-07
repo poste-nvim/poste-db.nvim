@@ -15,8 +15,8 @@ local sql_format = require("poste-db.format")
 local dataset = require("poste-db.dataset")
 local sql_buffer = require("poste-db.buffer")
 local verdict = require("poste-db.verdict")
-local const = require("poste-db.constants")
 local schema_cache = require("poste-db.schema_cache")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -266,7 +266,7 @@ function M.handle(deps, parsed)
   end)
   if not ok_cb then
     state.log("ERROR", "SQL on_response error: " .. tostring(err_cb))
-    vim.notify("SQL execution error: " .. tostring(err_cb), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("SQL execution error: " .. tostring(err_cb))
   end
 end
 
@@ -301,7 +301,7 @@ function M.handle_error(deps, message, parsed)
       -- Nothing left to paint: the panel and indicator belong to a buffer the
       -- user already closed. The notify is transport-only, so keep it.
       if type(parsed) ~= "table" then
-        vim.notify(message, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+        notify.error(message)
       end
       return
     end
@@ -313,7 +313,7 @@ function M.handle_error(deps, message, parsed)
     -- stays transport-only: the same failure should not behave differently
     -- because of which transport happened to serve it.
     if type(parsed) ~= "table" then
-      vim.notify(message, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      notify.error(message)
     end
     local lines = sql_format.format_error(message, state.context.connection or "")
     sql_buffer.render_dataset(lines, { type = "error" })

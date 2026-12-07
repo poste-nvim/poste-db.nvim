@@ -5,10 +5,10 @@
 
 local D = require("poste-db.dataset")
 local config = require("poste-db.config")
-local const = require("poste-db.constants")
 local sql_format = require("poste-db.format")
 local ident = require("poste-db.ident")
 local util = require("poste-db.util")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -135,17 +135,17 @@ end
 local function get_current_data()
   local tab = D.T()
   if not tab or not tab.data then
-    vim.notify("No dataset to export", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No dataset to export")
     return nil
   end
   local body = tab.data
   if body.type ~= "resultset" then
-    vim.notify("Only resultset data can be exported", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("Only resultset data can be exported")
     return nil
   end
   local results = util.list(body.results)
   if #results == 0 then
-    vim.notify("No result rows to export", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No result rows to export")
     return nil
   end
   local layout = tab.layout or {}
@@ -349,20 +349,19 @@ local function export_to_file(data_result, info, format_value, path)
     -- the notify every other failure here speaks
     local ok_dir, dir_err = pcall(vim.fn.mkdir, dir, "p")
     if not ok_dir then
-      vim.notify("Cannot create directory " .. dir .. ": " .. tostring(dir_err),
-        vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      notify.error("Cannot create directory " .. dir .. ": " .. tostring(dir_err))
       return
     end
   end
   local ok, text = pcall(fn, data_result, info)
   if not ok then
-    vim.notify("Export failed: " .. tostring(text), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Export failed: " .. tostring(text))
     return
   end
   local tmp = path .. ".tmp"
   local f = io.open(tmp, "w")
   if not f then
-    vim.notify("Cannot write to " .. path, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Cannot write to " .. path)
     return
   end
   -- Check both halves: a full disk or a revoked directory must not end in the
@@ -371,13 +370,13 @@ local function export_to_file(data_result, info, format_value, path)
   f:close()
   if not ok_write then
     os.remove(tmp)
-    vim.notify("Export failed while writing: " .. tostring(write_err), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Export failed while writing: " .. tostring(write_err))
     return
   end
   local renamed = os.rename(tmp, path)
   if not renamed then
     os.remove(tmp)
-    vim.notify("Export failed: could not move the file into place at " .. path, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Export failed: could not move the file into place at " .. path)
     return
   end
   local abs_path = vim.fn.fnamemodify(path, ":p")
@@ -386,14 +385,14 @@ local function export_to_file(data_result, info, format_value, path)
   -- tonumber, not `or`: a decoded null row_count is the truthy vim.NIL and
   -- string.format("%d", ...) would raise — after the file was already written.
   local row_count = tonumber(data_result.row_count) or #util.list(data_result.rows)
-  vim.notify(string.format("Exported %d rows to %s (path in clipboard)", row_count, abs_path), vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info(string.format("Exported %d rows to %s (path in clipboard)", row_count, abs_path))
 end
 
 local function export_to_clipboard(data_result, info, format_value)
   local fn = FORMATTERS[format_value]
   local ok, text = pcall(fn, data_result, info)
   if not ok then
-    vim.notify("Export failed: " .. tostring(text), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Export failed: " .. tostring(text))
     return
   end
   vim.fn.setreg("+", text)
@@ -408,7 +407,7 @@ local function export_to_clipboard(data_result, info, format_value)
       break
     end
   end
-  vim.notify(string.format("Copied %d rows as %s to clipboard", row_count, fmt_label), vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info(string.format("Copied %d rows as %s to clipboard", row_count, fmt_label))
 end
 
 -------------------------------------------------------------------------------
@@ -424,7 +423,7 @@ local function save_default_dir(dir)
   local cfg = load_export_config()
   cfg.last_dir = dir
   save_export_config(cfg)
-  vim.notify("Default export directory saved: " .. dir, vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info("Default export directory saved: " .. dir)
 end
 
 function P.format_picker(on_format)
@@ -448,8 +447,7 @@ function P.browse_path(format_value)
 
   local ok, finder = pcall(require, "finder")
   if not ok then
-    vim.notify(
-      "beyondlex/finder required for Browse. Add { \"beyondlex/finder\" } to your plugin specs.", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("beyondlex/finder required for Browse. Add { \"beyondlex/finder\" } to your plugin specs.")
     return
   end
 
@@ -515,8 +513,8 @@ function M.run(format_value, destination, path)
   -- An unknown format used to surface as "Export failed: attempt to call a
   -- nil value" from the formatter dispatch — say what is legal instead.
   if format_value and not FORMATTERS[format_value] then
-    vim.notify("Unknown export format '" .. tostring(format_value)
-      .. "' (csv|tsv|json|md|sql)", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Unknown export format '" .. tostring(format_value)
+      .. "' (csv|tsv|json|md|sql)")
     return
   end
 

@@ -3,6 +3,7 @@ local const = require("poste-db.constants")
 local connections = require("poste-db.connections")
 local exec = require("poste-db.introspect.exec")
 local ui = require("poste-db.introspect.ui")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -17,7 +18,7 @@ end
 function M.show_database_tables(conn, db_name, show_float)
   local url, url_err = resolve_url(conn)
   if not url then
-    vim.notify("Table listing: " .. url_err, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Table listing: " .. url_err)
     return
   end
 
@@ -37,7 +38,7 @@ end
 function M.show_database_info(conn, db_name, show_float)
   local url, url_err = resolve_url(conn)
   if not url then
-    vim.notify("Database info: " .. url_err, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Database info: " .. url_err)
     return
   end
 
@@ -61,7 +62,7 @@ end
 function M.show_table_ddl(conn, db, cword, show_float, schema)
   local url, url_err = resolve_url(conn)
   if not url then
-    vim.notify("DDL: " .. url_err, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("DDL: " .. url_err)
     return
   end
 

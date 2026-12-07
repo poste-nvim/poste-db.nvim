@@ -5,6 +5,7 @@ local layout = require("poste-db.layout")
 local connections = require("poste-db.connections")
 local constants = require("poste-db.constants")
 local ndjson = require("poste-db.ndjson")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -328,7 +329,7 @@ local function handle_line(line)
         elapsed = elapsed,
         error = error_msg,
       })
-      vim.notify(string.format("[%d/%d] %s", seq, S.total, error_msg), vim.log.levels.ERROR, { title = constants.PLUGIN_TITLE })
+      notify.error(string.format("[%d/%d] %s", seq, S.total, error_msg))
     end
     render_progress()
 
@@ -348,7 +349,7 @@ end
 function M.run(opts)
   opts = opts or {}
   if S.is_running then
-    vim.notify("File execution already in progress", vim.log.levels.WARN, { title = constants.PLUGIN_TITLE })
+    notify.warn("File execution already in progress")
     return
   end
   local filepath = opts.filepath
@@ -362,7 +363,7 @@ function M.run(opts)
   local max_rows = opts.max_rows or 1000
 
   if not filepath or filepath == "" then
-    vim.notify("No file specified", vim.log.levels.ERROR, { title = constants.PLUGIN_TITLE })
+    notify.error("No file specified")
     return
   end
 
@@ -390,7 +391,7 @@ function M.run(opts)
 
   local binary = state.find_poste_binary()
   if not binary then
-    vim.notify("Poste binary not found", vim.log.levels.ERROR, { title = constants.PLUGIN_TITLE })
+    notify.error("Poste binary not found")
     S.is_running = false
     -- The progress dialog was opened a moment ago; closing it (not redrawing
     -- it) is what makes the failed start visible as a finished run. A dead
@@ -421,7 +422,7 @@ function M.run(opts)
     if not url then
       if S.dialog then S.dialog:close(); S.dialog = nil end
       S.is_running = false
-      vim.notify("Connection '" .. resolved_conn .. "' not found: " .. (err or "create a connections.toml in your project root"), vim.log.levels.ERROR, { title = constants.PLUGIN_TITLE })
+      notify.error("Connection '" .. resolved_conn .. "' not found: " .. (err or "create a connections.toml in your project root"))
       require("poste-db.sql_log").record({
         source = "run_file",
         sql = "[file] " .. filepath,
@@ -500,9 +501,7 @@ function M.run(opts)
           -- A dead binary/connection ends the run silently otherwise: the
           -- dialog just stops, and per-statement failures notify while this
           -- whole-run failure did not. Report it on the same channel.
-          vim.notify(
-            string.format("SQL file run failed: exit code %s (no summary event)", code),
-            vim.log.levels.ERROR, { title = constants.PLUGIN_TITLE })
+          notify.error(string.format("SQL file run failed: exit code %s (no summary event)", code))
         end
         S.is_running = false
         render_progress()
@@ -513,7 +512,7 @@ function M.run(opts)
   S.job_id = ok_job and job or -1
 
   if S.job_id <= 0 then
-    vim.notify("Failed to start poste exec-file job", vim.log.levels.ERROR, { title = constants.PLUGIN_TITLE })
+    notify.error("Failed to start poste exec-file job")
     S.is_running = false
     render_progress()
     require("poste-db.sql_log").record({

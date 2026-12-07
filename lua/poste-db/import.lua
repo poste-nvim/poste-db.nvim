@@ -6,7 +6,7 @@ local fmt = require("poste-db.import.format")
 local mapping = require("poste-db.import.mapping")
 local preview = require("poste-db.import.preview")
 local execute = require("poste-db.import.execute")
-local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -28,12 +28,12 @@ local function fetch_columns_async(node, context, callback)
   local conn = node.meta and node.meta.connection or sql_state.db_browser.connection
   local dir = get_search_dir(context)
 
-  vim.notify("Loading column info for " .. node.name .. "...", vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info("Loading column info for " .. node.name .. "...")
 
   async.run_introspect(conn, "columns", node.meta and node.meta.schema, node.name,
     node.meta and node.meta.database, function(result)
     if not result or not result.items then
-      vim.notify("Failed to load column info for " .. node.name, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      notify.error("Failed to load column info for " .. node.name)
       callback(nil)
       return
     end
@@ -133,7 +133,7 @@ end
 local function process_import(content, filepath, table_info, table_cols)
   local format = fmt.detect_format(content, filepath)
   if not format then
-    vim.notify("Could not detect data format (supported: CSV, TSV, JSON)", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Could not detect data format (supported: CSV, TSV, JSON)")
     return
   end
 
@@ -149,20 +149,20 @@ local function process_import(content, filepath, table_info, table_cols)
   end
 
   if not parsed then
-    vim.notify(string.format("Parse error (%s): %s", source_label, err or "unknown"), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error(string.format("Parse error (%s): %s", source_label, err or "unknown"))
     return
   end
 
   if #parsed.rows == 0 then
-    vim.notify("No data rows found in " .. source_label, vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No data rows found in " .. source_label)
     return
   end
 
   local col_map, unmatched_import, unmatched_table = mapping.build_column_map(parsed.columns, table_cols)
 
   if #col_map == 0 then
-    vim.notify("No columns matched between import data and table " .. table_info.name
-      .. " (import columns: " .. table.concat(parsed.columns, ", ") .. ")", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("No columns matched between import data and table " .. table_info.name
+      .. " (import columns: " .. table.concat(parsed.columns, ", ") .. ")")
     return
   end
 
@@ -175,9 +175,9 @@ local function process_import(content, filepath, table_info, table_cols)
     for _, mc in ipairs(col_map) do
       table.insert(matched, mc.import_name)
     end
-    vim.notify("Import blocked: file has columns not in table " .. table_info.name
+    notify.error("Import blocked: file has columns not in table " .. table_info.name
       .. ": " .. table.concat(unmatched_import, ", ")
-      .. " (matched: " .. table.concat(matched, ", ") .. ")", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      .. " (matched: " .. table.concat(matched, ", ") .. ")")
     return
   end
 
@@ -186,7 +186,7 @@ local function process_import(content, filepath, table_info, table_cols)
   preview.show_preview(table_info, #parsed.rows, #valid_rows, bad_rows,
     col_map, unmatched_import, unmatched_table, parsed.columns, parsed.rows, function(action)
     if not action then
-      vim.notify("Import cancelled", vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+      notify.info("Import cancelled")
       return
     end
 
@@ -194,7 +194,7 @@ local function process_import(content, filepath, table_info, table_cols)
     if action == "skip" and #bad_rows > 0 then
       -- 'skip' and 'proceed' import the same rows (valid_rows never
       -- contained the rejected ones); 'skip' just confirms it out loud.
-      vim.notify(string.format("Skipping %d row(s) with validation errors", #bad_rows), vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+      notify.warn(string.format("Skipping %d row(s) with validation errors", #bad_rows))
     end
 
     -- no callback: execute_import reports success/errors itself
@@ -204,7 +204,7 @@ end
 
 function M.run(table_node, context)
   if table_node.meta and table_node.meta.table_type == "VIEW" then
-    vim.notify("Cannot import data into a view", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("Cannot import data into a view")
     return
   end
 
@@ -212,7 +212,7 @@ function M.run(table_node, context)
 
   get_or_fetch_columns(table_node, context, function(table_cols)
     if not table_cols or #table_cols == 0 then
-      vim.notify("Could not determine table columns for " .. table_node.name, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      notify.error("Could not determine table columns for " .. table_node.name)
       return
     end
 
@@ -222,7 +222,7 @@ function M.run(table_node, context)
       if source_type == "file" then
         local ok, finder = pcall(require, "finder")
         if not ok then
-          vim.notify("beyondlex/finder plugin required for file selection", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+          notify.error("beyondlex/finder plugin required for file selection")
           return
         end
         finder.open({
@@ -235,7 +235,7 @@ function M.run(table_node, context)
             if not path then return end
             local content, err = read_source("file", path)
             if not content then
-              vim.notify("Import error: " .. tostring(err), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+              notify.error("Import error: " .. tostring(err))
               return
             end
             process_import(content, path, table_info, table_cols)
@@ -245,7 +245,7 @@ function M.run(table_node, context)
       else
         local content, err = read_source("clipboard")
         if not content then
-          vim.notify("Import error: " .. tostring(err), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+          notify.error("Import error: " .. tostring(err))
           return
         end
         process_import(content, nil, table_info, table_cols)

@@ -11,7 +11,7 @@ local sql_buffer = require("poste-db.buffer")
 local dml_guard = require("poste-db.dml_guard")
 local D = require("poste-db.dataset")
 local response = require("poste-db.sql_runner.response")
-local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local stmt_indicator_line = response.stmt_indicator_line
 
@@ -155,7 +155,7 @@ function M.run_sql_request()
 
   local binary = state.find_poste_binary()
   if not binary then
-    vim.notify("Poste binary not found.", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Poste binary not found.")
     return
   end
 
@@ -195,9 +195,7 @@ function M.run_sql_request()
     -- before any state clearing, so the previous response/dataset survive.
     local cut = statement.selection_cuts_statement(src_buf, buf_lines, sel_end, dialect_for_span)
     if cut then
-      vim.notify(
-        "Selection ends mid-statement — extend it to the statement's last line (the `;`), or run it with the cursor on it.",
-        vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+      notify.warn("Selection ends mid-statement — extend it to the statement's last line (the `;`), or run it with the cursor on it.")
       return
     end
     -- NB: statement start lines come back via stmt_lines; indicator and
@@ -221,7 +219,7 @@ function M.run_sql_request()
   -- Only clear after we confirm there's something to execute
   local tab = D.T()
   if tab and tab.edit_state and tab.edit_state.dirty then
-    vim.notify("You have unsaved edits. Commit or discard them first.", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("You have unsaved edits. Commit or discard them first.")
     return
   end
 
@@ -243,7 +241,7 @@ function M.run_sql_request()
     if not url then
       -- Cancel path: no state has been mutated yet, so a request that is
       -- still in flight keeps its spinner and its epoch stays valid.
-      vim.notify("Connection '" .. ctx.connection .. "' not found: " .. (err or "create a connections.toml in your project root"), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      notify.error("Connection '" .. ctx.connection .. "' not found: " .. (err or "create a connections.toml in your project root"))
       return
     end
     conn_url = url
@@ -303,8 +301,7 @@ function M.run_sql_request()
         dml_guard.confirm_message(risky),
         "&Yes, execute\n&No, cancel", 2, "Warning")
       if choice ~= 1 then
-        vim.notify("Cancelled — statement(s) without a WHERE clause were not executed.",
-          vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+        notify.warn("Cancelled — statement(s) without a WHERE clause were not executed.")
         return
       end
     end

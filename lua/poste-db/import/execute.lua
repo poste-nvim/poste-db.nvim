@@ -5,8 +5,8 @@ local edit_commit = require("poste-db.edit_commit")
 local mapping = require("poste-db.import.mapping")
 local dialog = require("poste-db.dialog")
 local verdict = require("poste-db.verdict")
-local const = require("poste-db.constants")
 local util = require("poste-db.util")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -76,7 +76,7 @@ end
 
 function M.execute_import(table_info, valid_rows, col_map, table_cols, callback)
   if #valid_rows == 0 then
-    vim.notify("No valid rows to import", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No valid rows to import")
     if callback then callback(nil) end
     return
   end
@@ -122,10 +122,10 @@ function M.execute_import(table_info, valid_rows, col_map, table_cols, callback)
           for _, e in ipairs(all_errors) do bad_chunks[e.chunk_start] = true end
           local n_chunks = 0
           for _ in pairs(bad_chunks) do n_chunks = n_chunks + 1 end
-          vim.notify(msg .. string.format(" (%d chunk(s) with errors)", n_chunks), vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+          notify.warn(msg .. string.format(" (%d chunk(s) with errors)", n_chunks))
           show_import_errors(all_errors)
         else
-          vim.notify(msg, vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+          notify.info(msg)
         end
         if callback then callback({ imported = total_imported, errors = all_errors }) end
       end)
@@ -260,7 +260,7 @@ function M.execute_import(table_info, valid_rows, col_map, table_cols, callback)
         })
         state.log("WARN", "Import chunk error: " .. message)
         vim.schedule(function()
-          vim.notify("Import stopped due to process error", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+          notify.error("Import stopped due to process error")
           if callback then callback({ imported = total_imported, errors = all_errors }) end
         end)
       end,

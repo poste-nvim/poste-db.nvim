@@ -1,6 +1,7 @@
 --- Dataset navigation state --- tab/window guards, dirty detection, resultset access.
 local D = require("poste-db.dataset")
 local C = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -40,7 +41,7 @@ end
 --- @return boolean blocked true when the caller should return now
 function M.block_if_dirty(tab)
   if not M.is_dirty(tab) then return false end
-  vim.notify(C.EDIT_CONFLICT_MSG, vim.log.levels.WARN, { title = C.TITLE })
+  notify.warn(C.EDIT_CONFLICT_MSG)
   return true
 end
 

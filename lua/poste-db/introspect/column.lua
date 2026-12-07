@@ -2,6 +2,7 @@
 local const = require("poste-db.constants")
 local exec = require("poste-db.introspect.exec")
 local ui = require("poste-db.introspect.ui")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -10,7 +11,7 @@ function M.show_column_info(conn, db, table_name, col_name, schema, show_float)
   -- before the empty-name check below could speak.
   if not table_name or table_name == "" then
     vim.schedule(function()
-      vim.notify("Cannot introspect column: empty table name", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      notify.error("Cannot introspect column: empty table name")
     end)
     return
   end
@@ -21,7 +22,7 @@ function M.show_column_info(conn, db, table_name, col_name, schema, show_float)
   local url, url_err = connections.resolve_connection_url(conn)
   if not url then
     vim.schedule(function()
-      vim.notify("Column info: " .. (url_err or "unknown error"), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+      notify.error("Column info: " .. (url_err or "unknown error"))
     end)
     return
   end

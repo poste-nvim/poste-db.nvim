@@ -15,6 +15,7 @@ local const = require("poste-db.constants")
 -- aware SQL masker, and the DML guard and ai/actions already split statements
 -- with it, so EXPLAIN cannot disagree with them about where a statement ends.
 local dml_guard = require("poste-db.dml_guard")
+local notify = require("poste-db.notify")
 
 local EXPLAIN_PREFIX = {
   postgres = "EXPLAIN ",
@@ -96,7 +97,7 @@ function M.explain()
   local src_buf = vim.api.nvim_get_current_buf()
   local state = require("poste-db.state")
   if not state.find_poste_binary() then
-    vim.notify("Poste binary not found.", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Poste binary not found.")
     return
   end
 
@@ -105,7 +106,7 @@ function M.explain()
   local content = statement.extract_stmt_at_cursor(buf_lines, vim.fn.line("."), src_buf)
   local stmt = clean_stmt(content)
   if stmt:match("^%s*$") then
-    vim.notify("No statement under cursor.", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No statement under cursor.")
     return
   end
 
@@ -120,7 +121,7 @@ function M.explain()
 
   local sql, err = M.wrap_sql(dialect, stmt)
   if not sql then
-    vim.notify(err, vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn(err)
     return
   end
 
@@ -132,9 +133,8 @@ function M.explain()
       -- A tunnel failure or an unresolved {{VAR}} used to be swallowed and the
       -- plan produced against the binary's own default connection — silently
       -- explaining something the user is not connected to.
-      vim.notify("EXPLAIN: cannot resolve connection '" .. conn .. "'"
-        .. (resolve_err and (": " .. resolve_err) or ""),
-        vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+      notify.warn("EXPLAIN: cannot resolve connection '" .. conn .. "'"
+        .. (resolve_err and (": " .. resolve_err) or ""))
       return
     end
     conn_url = resolved
@@ -150,7 +150,7 @@ function M.explain()
   })
 
   if not resp then
-    vim.notify("EXPLAIN failed (no response)", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("EXPLAIN failed (no response)")
     return
   end
   -- A rejected EXPLAIN arrives as a normal response carrying a per-result
@@ -158,7 +158,7 @@ function M.explain()
   -- plan the server refused never renders as an empty table.
   local plan_err = exec_run.first_error(resp)
   if plan_err then
-    vim.notify("EXPLAIN: " .. plan_err, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("EXPLAIN: " .. plan_err)
     return
   end
 

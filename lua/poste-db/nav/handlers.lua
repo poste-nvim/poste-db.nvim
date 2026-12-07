@@ -5,6 +5,7 @@
 local detect = require("poste-db.nav.detect")
 local util = require("poste-db.util")
 local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -41,7 +42,7 @@ function M.handle_connection_directive(buf, conn_name)
   local search_dir = M.build_connection_search_dir(buf)
   local config_path = connections.find_connections_toml(search_dir)
   if not config_path then
-    vim.notify("connections.toml not found", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("connections.toml not found")
     return true
   end
   -- readfile raises (E484) on an unreadable file — the `not config_lines`
@@ -49,12 +50,12 @@ function M.handle_connection_directive(buf, conn_name)
   -- notice; pcall makes the guard real.
   local ok_read, config_lines = pcall(vim.fn.readfile, config_path)
   if not ok_read or not config_lines then
-    vim.notify("Cannot read connections.toml", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("Cannot read connections.toml")
     return true
   end
   local target_line = M.find_connection_target_line(config_lines, conn_name)
   if not target_line then
-    vim.notify("Connection '" .. conn_name .. "' not found in connections.toml", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("Connection '" .. conn_name .. "' not found in connections.toml")
     return true
   end
   vim.cmd("normal! m'")
@@ -66,7 +67,7 @@ end
 function M.handle_database_directive(buf, line_num, db_name)
   local full_ctx = require("poste-db.context").resolve_full_context(buf, line_num)
   if not full_ctx.connection then
-    vim.notify("No connection context for database '" .. db_name .. "'. Add -- @connection <name> to the file.", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No connection context for database '" .. db_name .. "'. Add -- @connection <name> to the file.")
     return true
   end
   vim.cmd("normal! m'")

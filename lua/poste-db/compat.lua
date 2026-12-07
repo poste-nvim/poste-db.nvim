@@ -7,7 +7,7 @@
 --- Covered globals:
 ---   config, debug, legacy_completion, dialect, autoformat
 
-local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 local M = {}
 
 local SUPPORTED = {
@@ -34,11 +34,7 @@ function M.opt(name)
   if vim.g[old_key] ~= nil then
     if not warned[old_key] then
       warned[old_key] = true
-      vim.notify(
-        string.format("poste-db: `g:%s` is deprecated, use `g:%s`", old_key, new_key),
-        vim.log.levels.WARN,
-        { title = const.PLUGIN_TITLE }
-      )
+      notify.warn(string.format("poste-db: `g:%s` is deprecated, use `g:%s`", old_key, new_key))
     end
     return vim.g[old_key]
   end

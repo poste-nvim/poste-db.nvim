@@ -16,7 +16,7 @@ local ui = require("poste-db.introspect.ui")
 local column = require("poste-db.introspect.column")
 local table_helper = require("poste-db.introspect.table")
 local preview = require("poste-db.buffer.nav_preview")
-local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 local show_float_win, show_float_buf = nil, nil
@@ -68,7 +68,7 @@ end
 function M.show_float(lines, title, ft)
   float_epoch = float_epoch + 1
   if not lines or #lines == 0 then
-    vim.notify("No content to display", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No content to display")
     return
   end
 
@@ -102,7 +102,7 @@ end
 function M.show_table_ddl()
   local binary = state.find_poste_binary()
   if not binary then
-    vim.notify("Poste binary not found.", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Poste binary not found.")
     return
   end
 
@@ -118,7 +118,7 @@ function M.show_table_ddl()
     local ctx = context.resolve_full_context(buf, line_num)
     local conn = ctx.connection
     if not conn then
-      vim.notify("No connection context for database '" .. db_name .. "'", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+      notify.warn("No connection context for database '" .. db_name .. "'")
       return
     end
     local token = M.next_float_token()
@@ -130,7 +130,7 @@ function M.show_table_ddl()
     local conn_name = directive_action.conn_name
     local conn_cfg = connections.get_connection_config(conn_name)
     if not conn_cfg then
-      vim.notify("Connection '" .. conn_name .. "' not found in connections.toml", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+      notify.warn("Connection '" .. conn_name .. "' not found in connections.toml")
       return
     end
     local token = M.next_float_token()
@@ -140,18 +140,18 @@ function M.show_table_ddl()
 
   local cword = vim.fn.expand("<cword>")
   if not cword or cword == "" then
-    vim.notify("No word under cursor", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No word under cursor")
     return
   end
   if route.is_sql_keyword(cword) then
-    vim.notify("'" .. cword .. "' is a SQL keyword", vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+    notify.info("'" .. cword .. "' is a SQL keyword")
     return
   end
 
   local ctx = context.resolve_full_context(buf)
   local conn = ctx.connection
   if not conn or conn == "" then
-    vim.notify("No SQL connection context. Add -- @connection <name> to the file header.", vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("No SQL connection context. Add -- @connection <name> to the file header.")
     return
   end
 

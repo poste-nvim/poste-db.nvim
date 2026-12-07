@@ -1,12 +1,12 @@
 --- Dataset search --- find column, filter by cell, next/prev match, search highlight.
 local D = require("poste-db.dataset")
-local C = require("poste-db.constants")
 local sql_state = require("poste-db.state")
 local nav_state = require("poste-db.buffer.nav_state")
 
 local sql_highlights = require("poste-db.highlights")
 local sql_format = require("poste-db.format")
 local float_window = require("poste-db.float_window")
+local notify = require("poste-db.notify")
 local M = {}
 
 -- Search keyword history for the prompt box (<Up>/<Down>), most-recent
@@ -316,7 +316,7 @@ function M.show_search()
     else
       tab.search_idx = 0
       M.apply_search_highlights(); update_winbar()
-      vim.notify("No matches for '" .. text .. "'", vim.log.levels.INFO, { title = C.TITLE })
+      notify.info("No matches for '" .. text .. "'")
     end
   end)
 
@@ -475,7 +475,7 @@ function M.clear_filter_search()
   if had_filter then parts[#parts+1] = "filter" end
   if had_search then parts[#parts+1] = "search" end
   if #parts > 0 then
-    vim.notify("Cleared " .. table.concat(parts, " + "), vim.log.levels.INFO, { title = C.TITLE })
+    notify.info("Cleared " .. table.concat(parts, " + "))
   end
 end
 
@@ -483,7 +483,7 @@ function M.find_column()
   local tab = D.T()
   if not tab or not tab.meta or tab.meta.type ~= "resultset" then return end
   if not tab.meta.columns or #tab.meta.columns == 0 then
-    vim.notify("No columns to search", vim.log.levels.WARN, { title = C.TITLE })
+    notify.warn("No columns to search")
     return
   end
 

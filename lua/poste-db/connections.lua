@@ -6,6 +6,7 @@ local state = require("poste-db.state")
 local util = require("poste-db.util")
 local select_mod = require("poste-db.select")
 local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -568,8 +569,7 @@ function M.list_connections(callback)
     -- A broken file must not look like "no connections": the picker's next
     -- message advises creating a connections.toml, and the file is right
     -- there. Name the parse error so the typo is fixable from the message.
-    vim.notify("connections.toml parse failed: " .. tostring(err),
-      vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("connections.toml parse failed: " .. tostring(err))
     vim.schedule(function() callback({}) end)
     return
   end
@@ -637,7 +637,7 @@ end
 function M.select_connection()
   M.list_connections(function(connections)
     if #connections == 0 then
-      vim.notify("No connections found. Create a connections.toml file.", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+      notify.warn("No connections found. Create a connections.toml file.")
       return
     end
 
@@ -710,7 +710,7 @@ function M.apply_connection(conn)
     })
   end
 
-  vim.notify(string.format("Connection set to: %s", conn_name), vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info(string.format("Connection set to: %s", conn_name))
 end
 
 ---------------------------------------------------------------------------
@@ -721,7 +721,7 @@ end
 function M.test_connection()
   M.list_connections(function(connections)
     if #connections == 0 then
-      vim.notify("No connections found.", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+      notify.warn("No connections found.")
       return
     end
 
@@ -748,11 +748,11 @@ end
 --- connections.toml directly and cannot route through the Lua-side tunnel,
 --- so probe with a trivial SELECT on the rewritten URL instead.
 function M.run_test_via_tunnel(conn)
-  vim.notify(string.format("Testing '%s' (via tunnel)...", conn.name), vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info(string.format("Testing '%s' (via tunnel)...", conn.name))
 
   local url, err = M.resolve_connection_url(conn.name)
   if not url then
-    vim.notify(string.format("✗ Connection '%s': %s", conn.name, err or "unresolved"), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error(string.format("✗ Connection '%s': %s", conn.name, err or "unresolved"))
     return
   end
 
@@ -792,7 +792,7 @@ function M.run_test(conn)
   local search_dir = M.get_search_dir()
   local cmd = { "connection", "test", conn.name, "--path", search_dir }
 
-  vim.notify(string.format("Testing '%s'...", conn.name), vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info(string.format("Testing '%s'...", conn.name))
 
   local t0 = vim.uv.now()
   cli.run_async(cmd, {
@@ -807,9 +807,9 @@ function M.run_test(conn)
       })
       vim.schedule(function()
         if code == 0 then
-          vim.notify(string.format("✓ Connection '%s' OK", conn.name), vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+          notify.info(string.format("✓ Connection '%s' OK", conn.name))
         else
-          vim.notify(string.format("✗ Connection '%s' FAILED", conn.name), vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+          notify.error(string.format("✗ Connection '%s' FAILED", conn.name))
         end
       end)
     end,

@@ -1,6 +1,5 @@
 --- Dataset cell navigation --- cursor movement, header float, raw mode, sort, yank.
 local D = require("poste-db.dataset")
-local C = require("poste-db.constants")
 local sql_state = require("poste-db.state")
 
 local sql_highlights = require("poste-db.highlights")
@@ -10,6 +9,7 @@ local cell = require("poste-db.buffer.nav_cell")
 local preview = require("poste-db.buffer.nav_preview")
 local raw_mode = require("poste-db.buffer.nav_raw")
 local sort_helper = require("poste-db.buffer.nav_sort")
+local notify = require("poste-db.notify")
 local M = {}
 
 local preview_win = nil
@@ -248,7 +248,7 @@ function M.yank_cell()
   local text, preview_text = cell.build_cell_yank_text(tab, row, col)
   vim.fn.setreg('"', text)
   vim.fn.setreg('+', text)
-  vim.notify(string.format('Yanked to clipboard: %s', preview_text), vim.log.levels.INFO, { title = C.TITLE })
+  notify.info(string.format('Yanked to clipboard: %s', preview_text))
 end
 
 function M.yank_column()
@@ -258,7 +258,7 @@ function M.yank_column()
   if not result then return end
   vim.fn.setreg('"', result)
   vim.fn.setreg('+', result)
-  vim.notify(string.format('Yanked %d values from "%s"', count, col_name), vim.log.levels.INFO, { title = C.TITLE })
+  notify.info(string.format('Yanked %d values from "%s"', count, col_name))
 end
 
 function M.sort_by_current_col()

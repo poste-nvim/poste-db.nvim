@@ -3,6 +3,7 @@
 
 local cell = require("poste-db.editor.cell")
 local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -24,16 +25,15 @@ local function check_edit_guards(tab)
   -- resets the tab's edit_state and refreshes the rows from the server, so an
   -- edit made now would be wiped without a word.
   if tab.commit_in_flight then
-    vim.notify("A commit is in progress — wait for it to finish before editing",
-      vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("A commit is in progress — wait for it to finish before editing")
     return false
   end
   if tab.layout.rows and #tab.layout.rows > const.EDIT_MAX_ROWS then
-    vim.notify("Editing is not supported for result sets > " .. const.EDIT_MAX_ROWS .. " rows", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("Editing is not supported for result sets > " .. const.EDIT_MAX_ROWS .. " rows")
     return false
   end
   if tab.original_sql and cell.has_join(tab.original_sql) then
-    vim.notify("Editing is not supported for multi-table (JOIN) queries", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("Editing is not supported for multi-table (JOIN) queries")
     return false
   end
   local column = require("poste-db.editor.column")
@@ -165,8 +165,7 @@ end
 --- edit on the wrong dataset, or a nil index when it had fewer rows.
 local function apply_cell_edit(tab, row_idx, col_idx, new_val)
   if tab ~= get_dataset().T() then
-    vim.notify("The dataset changed while the prompt was open — edit discarded",
-      vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("The dataset changed while the prompt was open — edit discarded")
     return
   end
   if not tab.layout then return end
@@ -252,7 +251,7 @@ local function apply_typed_edit(tab, row_idx, col_idx, col_meta, old_val, input)
     -- been replaced meanwhile the mark lands on an orphan, which is harmless
     -- (apply_cell_edit is where a stale tab must be refused).
     cell.set_cell_error(ensure_edit_state(tab), row_key, err)
-    vim.notify("Validation error: " .. err, vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+    notify.error("Validation error: " .. err)
     return
   end
   cell.clear_cell_error(ensure_edit_state(tab), row_key)
@@ -413,7 +412,7 @@ function M.edit_cell()
   if not M.is_data_row(tab, row_idx) then return end
 
   if not cell.is_editable_field(col_meta) then
-    vim.notify("Cannot edit " .. (col_meta.ctype or "unknown") .. " field", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("Cannot edit " .. (col_meta.ctype or "unknown") .. " field")
     return
   end
 
@@ -469,7 +468,7 @@ function M.delete_row()
       get_state().cell.row = math.max(1, meta.row_count)
     end
     require("poste-db.buffer").refresh_winbar(tab.meta)
-    vim.notify("Insert cancelled", vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+    notify.info("Insert cancelled")
     return
   end
 
@@ -548,7 +547,7 @@ function M.insert_row()
   -- Update winbar
   require("poste-db.buffer").refresh_winbar(tab.meta)
 
-  vim.notify("Row queued for insertion (commit with <leader>w)", vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info("Row queued for insertion (commit with <leader>w)")
 end
 
 --- Rollback all edits and re-run query.
@@ -556,7 +555,7 @@ function M.rollback_edits()
   local tab = get_dataset().T()
   if not tab then return end
   if not tab.edit_state or not tab.edit_state.dirty then
-    vim.notify("No pending changes", vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+    notify.info("No pending changes")
     return
   end
 

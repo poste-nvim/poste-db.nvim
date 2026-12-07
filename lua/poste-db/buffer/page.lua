@@ -1,8 +1,8 @@
 --- Dataset pagination --- page navigation, refresh, and winbar updates.
 local D = require("poste-db.dataset")
-local C = require("poste-db.constants")
 local sql_state = require("poste-db.state")
 local nav_state = require("poste-db.buffer.nav_state")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -136,8 +136,7 @@ function M.toggle_pagination()
   tab.pagination_enabled = not tab.pagination_enabled
   M.refresh_page()
   local status = tab.pagination_enabled and ("Page " .. tab.page .. "/" .. tab.num_pages) or "All"
-  vim.notify(string.format("Pagination: %s", status),
-    vim.log.levels.INFO, { title = C.TITLE })
+  notify.info(string.format("Pagination: %s", status))
 end
 
 return M

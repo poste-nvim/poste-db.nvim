@@ -1,6 +1,6 @@
 --- Dataset raw mode — show raw table data in a floating window.
-local C = require("poste-db.constants")
 local float_window = require("poste-db.float_window")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -12,7 +12,7 @@ function M.show()
   local nav_state = require("poste-db.buffer.nav_state")
   local tab = nav_state.get_tab()
   if not tab or not nav_state.has_layout(tab) then
-    vim.notify("No dataset to display in raw mode", vim.log.levels.WARN, { title = C.TITLE })
+    notify.warn("No dataset to display in raw mode")
     return
   end
 

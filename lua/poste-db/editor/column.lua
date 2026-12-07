@@ -1,8 +1,8 @@
 --- Column metadata introspection and primary key detection.
 --- Handles building and running SQL queries for PK/enum metadata.
 
-local const = require("poste-db.constants")
 local util = require("poste-db.util")
+local notify = require("poste-db.notify")
 local M = {}
 
 local state = nil
@@ -161,8 +161,7 @@ local function run_introspection_query(query, connection, database)
   -- the two happened.
   if parsed.has_error then
     local reason = exec_run.first_error(parsed)
-    vim.notify("Table metadata lookup failed: " .. tostring(reason or "the server reported a failure"),
-      vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("Table metadata lookup failed: " .. tostring(reason or "the server reported a failure"))
     return nil
   end
   local body_ok, body = pcall(vim.json.decode, parsed.body or "{}")

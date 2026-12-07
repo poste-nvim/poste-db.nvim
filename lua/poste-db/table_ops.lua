@@ -4,7 +4,7 @@
 local config = require("poste-db.config")
 local ident = require("poste-db.ident")
 local ops_sql = require("poste-db.db_browser.ops_sql")
-local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -21,7 +21,7 @@ local M = {}
 --- buffer stayed untouched.
 local function insert_ddl(source_buf, ddl, label)
   if not source_buf or not vim.api.nvim_buf_is_valid(source_buf) then
-    vim.notify("No source SQL buffer", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No source SQL buffer")
     return
   end
 
@@ -42,8 +42,7 @@ local function insert_ddl(source_buf, ddl, label)
   -- The DDL sits in the SQL buffer; the source run keymap (`<CR>` by default,
   -- config keymaps.sql_source.run) executes the statement under the cursor.
   local run_key = require("poste-db.config").get_keymap("sql_source", "run", "<CR>")
-  vim.notify("DDL inserted — review and execute with " .. tostring(run_key),
-    vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+  notify.info("DDL inserted — review and execute with " .. tostring(run_key))
 end
 
 --- Quote an identifier based on dialect.
@@ -160,7 +159,7 @@ local function prompt_drop_column(table_name, dialect, source_buf)
     if not col_name or col_name == "" then return end
     vim.ui.input({ prompt = "Confirm drop '" .. col_name .. "'? [y/N]: " }, function(ans)
       if not ans or ans:lower() ~= "y" then
-        vim.notify("Cancelled", vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+        notify.info("Cancelled")
         return
       end
       local ddl = gen_drop_column(table_name, col_name, dialect)

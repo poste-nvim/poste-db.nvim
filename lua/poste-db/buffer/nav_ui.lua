@@ -3,7 +3,7 @@ local D = require("poste-db.dataset")
 local config = require("poste-db.config")
 
 local sql_state = require("poste-db.state")
-local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -281,12 +281,12 @@ end
 function M.show_dataset_sql()
   local entry = D.active_entry()
   if not entry then
-    vim.notify("No active request", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
+    notify.warn("No active request")
     return
   end
   local sql = entry.sql
   if not sql or sql == "" then
-    vim.notify("No SQL for this request", vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+    notify.info("No SQL for this request")
     return
   end
   local lines = vim.split(sql, "\n")
