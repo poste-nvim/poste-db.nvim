@@ -171,6 +171,17 @@ describe("sql_runner response.handle single result", function()
     assert.equals(1, #rendered, "the response still produced a panel")
   end)
 
+  it("survives a scalar results list and non-table result elements", function()
+    -- The routing math reads `result.row_count`/`result.connection` in the
+    -- multi-tab branch; only the null list was guarded.
+    for _, parsed in ipairs({
+      single({ results = 42 }),
+      single({ results = { vim.NIL, 7, { row_count = 1 } } }),
+    }) do
+      assert.has_no.errors(function() response.handle(make_deps(), parsed) end)
+    end
+  end)
+
   it("does not read a null error field as a failure", function()
     -- `vim.NIL` is truthy, and it was the only shape of "no message" the old code
     -- treated as an error — so a session result that merely carried null looked
