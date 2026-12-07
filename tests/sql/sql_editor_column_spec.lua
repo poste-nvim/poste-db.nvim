@@ -312,3 +312,19 @@ describe("editor column schema scoping", function()
     assert.same({ "a'b", "c" }, status_col.enum_values)
   end)
 end)
+
+-- The metadata parsers read a decoded result body: `"results": [null]`, a
+-- null `rows`, or a `[null]` row are all wire shapes, not tables to index.
+describe("editor column metadata parsers on hostile wire shapes", function()
+  it("skip null/non-table results and rows instead of raising", function()
+    local t = column._test
+    local body = {
+      results = { vim.NIL, { rows = vim.NIL }, { rows = { vim.NIL, { "id", vim.NIL, 1 } } } },
+    }
+    assert.same({ id = { pk = true } }, t.parse_pk_results(body, "postgres"))
+    assert.same({ c = { "a", "b" } },
+      t.parse_mysql_enum_body({ results = { vim.NIL, { rows = { vim.NIL, { "c", "enum('a','b')" } } } } }))
+    assert.same({ t = { "x" } },
+      t.parse_postgres_enum_body({ results = { { rows = { vim.NIL, { "t", "x" } } } } }))
+  end)
+end)

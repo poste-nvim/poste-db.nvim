@@ -184,9 +184,13 @@ end
 local function parse_pk_results(body, dialect)
   local meta = {}
   local is_pk_col_idx = (const.is_mysql(dialect) and 4) or 3
-  for _, res in ipairs(util.list(body.results)) do
-    if res.rows then
+  for _, raw_res in ipairs(util.list(body.results)) do
+    -- `results: [null]` / a null `rows` is decoded wire data; indexing or
+    -- `ipairs` on it used to abort the whole metadata pass.
+    local res = util.result_entry(raw_res)
+    if type(res.rows) == "table" then
       for _, row in ipairs(res.rows) do
+        if type(row) ~= "table" then goto continue end
         local col_name = tostring(row[1] or "")
         if col_name ~= "" then
           local entry = meta[col_name] or {}
@@ -208,6 +212,7 @@ local function parse_pk_results(body, dialect)
           end
           meta[col_name] = entry
         end
+        ::continue::
       end
     end
   end
@@ -219,9 +224,11 @@ end
 --- @return table map column name -> string[]
 local function parse_mysql_enum_body(body)
   local meta = {}
-  for _, res in ipairs(util.list(body.results)) do
-    if res.rows then
+  for _, raw_res in ipairs(util.list(body.results)) do
+    local res = util.result_entry(raw_res)
+    if type(res.rows) == "table" then
       for _, row in ipairs(res.rows) do
+        if type(row) ~= "table" then goto continue end
         local col_name = tostring(row[1] or "")
         local col_type = tostring(row[2] or "")
         local values = {}
@@ -254,6 +261,7 @@ local function parse_mysql_enum_body(body)
         if col_name ~= "" and #values > 0 then
           meta[col_name] = values
         end
+        ::continue::
       end
     end
   end
@@ -265,9 +273,11 @@ end
 --- @return table map lowercased type name -> string[]
 local function parse_postgres_enum_body(body)
   local meta = {}
-  for _, res in ipairs(util.list(body.results)) do
-    if res.rows then
+  for _, raw_res in ipairs(util.list(body.results)) do
+    local res = util.result_entry(raw_res)
+    if type(res.rows) == "table" then
       for _, row in ipairs(res.rows) do
+        if type(row) ~= "table" then goto continue end
         local type_name = tostring(row[1] or "")
         local enum_value = tostring(row[2] or "")
         if type_name ~= "" and enum_value ~= "" then
@@ -275,6 +285,7 @@ local function parse_postgres_enum_body(body)
           meta[key] = meta[key] or {}
           table.insert(meta[key], enum_value)
         end
+        ::continue::
       end
     end
   end
@@ -383,5 +394,11 @@ function M.ensure_primary_key(tab)
     meta_cache[cache_key] = { columns = columns_meta, enums = enums_meta }
   end
 end
+
+M._test = {
+  parse_pk_results = parse_pk_results,
+  parse_mysql_enum_body = parse_mysql_enum_body,
+  parse_postgres_enum_body = parse_postgres_enum_body,
+}
 
 return M
