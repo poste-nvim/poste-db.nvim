@@ -146,9 +146,13 @@ local function check_table_exists(conn_name, database, dialect, name, on_result,
       return
     end
     local exists = false
-    local r = result.rows
-    if r and #r > 0 and r[1] and #r[1] > 0 then
-      local val = r[1][1]
+    -- `rows` is decoded wire data: an explicit null is the truthy vim.NIL,
+    -- so `r and #r` raised on the userdata. A non-array row element is not a
+    -- probe answer either — read both through the shared shape guards.
+    local r = util.list(result.rows)
+    local first = util.result_entry(r[1])
+    if next(first) ~= nil then
+      local val = first[1]
       exists = (type(val) == "boolean" and val) or (type(val) == "string" and val ~= "")
     end
     on_result(exists)
@@ -214,6 +218,14 @@ function M.resolve_conflict_names(target, items, on_resolved, on_cancel, opts)
   local collision_state = {} --- [i] = {base=<new base or nil>}
   if #items == 0 then on_resolved({}) return end
 
+  -- A listing/decode row can carry a null name (truthy vim.NIL) or a number.
+  -- Such an entry cannot be probed, bumped (`.. "_copy"`) or shown in the
+  -- rename dialog; report it as unresolved rather than raising mid-paste.
+  local names = {}
+  for i, item in ipairs(items) do
+    names[i] = util.named(item.name)
+  end
+
   local function proceed_with_resolution()
     local results = {}
     local aborted = false
@@ -242,18 +254,18 @@ function M.resolve_conflict_names(target, items, on_resolved, on_cancel, opts)
       if i > #items then finish() return end
       local state_i = collision_state[i]
       if not state_i then
-        results[i] = items[i].name
+        results[i] = names[i]
         step(i + 1)
         return
       end
-      bump_until_free(i, items[i].name, 1, function(safe_default)
+      bump_until_free(i, names[i], 1, function(safe_default)
         if opts.skip_dialogs then
           results[i] = safe_default
           step(i + 1)
           return
         end
         input_fn(
-          "Name for '" .. items[i].name .. "'"
+          "Name for '" .. names[i] .. "'"
             .. " at " .. target.conn .. "." .. tostring(target.db or "") .. ": ",
           safe_default,
           function(chosen)
@@ -287,8 +299,13 @@ function M.resolve_conflict_names(target, items, on_resolved, on_cancel, opts)
       proceed_with_resolution()
       return
     end
-    exists_fn(target, items[i].name, items[i].schema, function(found)
-      if found then collision_state[i] = { base = items[i].name } end
+    local name = names[i]
+    if not name then
+      probe_next(i + 1)
+      return
+    end
+    exists_fn(target, name, util.named(items[i].schema), function(found)
+      if found then collision_state[i] = { base = name } end
       probe_next(i + 1)
     end)
   end
@@ -530,6 +547,13 @@ local function default_item_context(entry, ctx_defaults)
   return entry
 end
 
+--- An entry is copyable only if it names something. The name is decoded wire
+--- data on the clone path (catalog rows), so `it.name` may be a null userdata
+--- or a number; such an entry has nothing to fetch, probe, rename or paste.
+local function usable_item(entry)
+  return util.named(entry.name) ~= nil
+end
+
 --- Copy/paste pipeline shared by yank-paste and legacy multi-select.
 ---
 --- Stage 1 probe sizes (async, tolerant) →
@@ -558,12 +582,36 @@ function M.paste_objects(source, target, items, triggers, routines, opts)
   end
 
   local norm_items = {}
+  local dropped = 0
   for _, it in ipairs(items) do
-    table.insert(norm_items, default_item_context(it, source))
+    if usable_item(it) then
+      table.insert(norm_items, default_item_context(it, source))
+    else
+      dropped = dropped + 1
+    end
+  end
+  local norm_triggers = {}
+  for _, t in ipairs(triggers) do
+    if usable_item(t) then
+      table.insert(norm_triggers, t)
+    else
+      dropped = dropped + 1
+    end
   end
   local norm_routines = {}
   for _, r in ipairs(routines) do
-    table.insert(norm_routines, default_item_context(r, source))
+    if usable_item(r) then
+      table.insert(norm_routines, default_item_context(r, source))
+    else
+      dropped = dropped + 1
+    end
+  end
+  if dropped > 0 then
+    notify.warn(string.format("Skipped %d item(s) with no usable name", dropped))
+  end
+  if #norm_items == 0 and #norm_triggers == 0 and #norm_routines == 0 then
+    notify.info("Nothing to paste")
+    return
   end
 
   local resolvable = {}
@@ -580,25 +628,25 @@ function M.paste_objects(source, target, items, triggers, routines, opts)
       for i, it in ipairs(norm_items) do
         table.insert(plan, {
           kind = it.kind,
-          orig = it.name,
+          orig = util.named(it.name),
           final = names[i] or it.name,
-          schema = it.schema,
+          schema = util.named(it.schema),
           kind_tag = it.kind == "view" and KIND_TAGS.view or "",
         })
       end
-      for _, t in ipairs(triggers) do
+      for _, t in ipairs(norm_triggers) do
         table.insert(plan, {
           kind = "trigger",
-          orig = tostring(t.name),
-          final = tostring(t.name),
+          orig = util.named(t.name),
+          final = util.named(t.name),
           kind_tag = KIND_TAGS.trigger,
         })
       end
       for _, r in ipairs(norm_routines) do
         table.insert(plan, {
           kind = "routine",
-          orig = r.name,
-          final = r.name,
+          orig = util.named(r.name),
+          final = util.named(r.name),
           rtype = r.rtype,
           kind_tag = KIND_TAGS[r.rtype] or "",
         })
@@ -646,7 +694,7 @@ function M.paste_objects(source, target, items, triggers, routines, opts)
           end
         end
 
-        for _, t in ipairs(triggers) do
+        for _, t in ipairs(norm_triggers) do
           jobs[#jobs + 1] = {
             label = tostring(t.name),
             tag = KIND_TAGS.trigger,
@@ -658,7 +706,7 @@ function M.paste_objects(source, target, items, triggers, routines, opts)
         end
 
         for ji, r in ipairs(norm_routines) do
-          local plan_entry = plan[#norm_items + #triggers + ji]
+          local plan_entry = plan[#norm_items + #norm_triggers + ji]
           jobs[#jobs + 1] = {
             label = plan_entry.final,
             tag = plan_entry.kind_tag,

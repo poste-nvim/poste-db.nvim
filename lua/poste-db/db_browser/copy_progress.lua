@@ -6,6 +6,7 @@ local config = require("poste-db.config")
 local dialog = require("poste-db.dialog")
 local C = require("poste-db.constants")
 local db_util = require("poste-db.db_browser.util")
+local util = require("poste-db.util")
 
 require("poste-db.db_browser.theme").register({
   PosteDbCopySuccess = { fg = "#9ece6a" },
@@ -29,9 +30,12 @@ local format_bytes = db_util.format_bytes
 --- "schema.name" keys).
 function M.item_bytes(sizes, item)
   if not sizes or next(sizes) == nil then return nil end
-  local v = sizes[item.final]
-  if v == nil and item.schema then v = sizes[item.schema .. "." .. item.orig] end
-  if v == nil then v = sizes[item.orig] end
+  local final = util.named(item.final)
+  local orig = util.named(item.orig)
+  local schema = util.named(item.schema)
+  local v = final and sizes[final] or nil
+  if v == nil and schema and orig then v = sizes[schema .. "." .. orig] end
+  if v == nil and orig then v = sizes[orig] end
   if type(v) == "number" then return v end
   return nil
 end
@@ -85,15 +89,20 @@ function M.show_paste_confirm(source, target, plan, sizes, on_confirm, on_cancel
   table.insert(lines, "  Plan:")
   local renamed = 0
   for i, p in ipairs(plan) do
+    -- plan fields come from decoded listing rows; a null name would reach
+    -- `..` here and abort the confirm dialog before any copy happened.
+    local final = util.named(p.final) or "?"
+    local orig = util.named(p.orig) or final
+    local kind_tag = util.named(p.kind_tag) or ""
     local label
-    if p.kind_tag and p.kind_tag ~= "" then
-      label = "    " .. p.final .. p.kind_tag
+    if kind_tag ~= "" then
+      label = "    " .. final .. kind_tag
     else
-      label = "    " .. p.final
+      label = "    " .. final
     end
-    if p.final ~= p.orig then
+    if orig ~= final then
       renamed = renamed + 1
-      label = "    " .. p.orig .. " → " .. p.final .. p.kind_tag
+      label = "    " .. orig .. " → " .. final .. kind_tag
     end
     local b = M.item_bytes(sizes, p)
     if b and b > 0 then

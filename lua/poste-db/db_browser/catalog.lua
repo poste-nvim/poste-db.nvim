@@ -329,11 +329,18 @@ function M.enumerate(source, on_done, on_error)
 
   run_maps(obj_sql, source, function(maps)
     for _, m in ipairs(maps) do
-      if not source.schema or m.table_schema == vim.NIL or m.table_schema == source.schema then
+      -- A listing row is decoded wire data: `m.name` can be null (a
+      -- truthy userdata, not a name), and `m.table_schema` a number. The
+      -- name went on to the sort comparator and the plan's `..` concat, and
+      -- the schema into the existence probe's SQL. Skip a row that cannot
+      -- name an object; read the schema by shape.
+      local name = util.named(m.name)
+      local schema = util.named(m.table_schema)
+      if name and (not source.schema or not schema or schema == source.schema) then
         table.insert(objects, {
           kind = (m.type == "VIEW") and "view" or "table",
-          name = m.name,
-          schema = (m.table_schema ~= vim.NIL) and m.table_schema or nil,
+          name = name,
+          schema = schema,
           conn = source.conn,
           db = source.db,
           dialect = source.dialect,
@@ -387,10 +394,12 @@ function M.sizes(source, on_done)
   run_maps(sql, source, function(maps)
     local map = {}
     for _, m in ipairs(maps) do
-      if m.name then
-        map[m.name] = tonumber(m.bytes) or m.bytes
-        if m.schema and m.schema ~= vim.NIL then
-          map[m.schema .. "." .. m.name] = tonumber(m.bytes) or m.bytes
+      local name = util.named(m.name)
+      if name then
+        map[name] = tonumber(m.bytes) or m.bytes
+        local schema = util.named(m.schema)
+        if schema then
+          map[schema .. "." .. name] = tonumber(m.bytes) or m.bytes
         end
       end
     end

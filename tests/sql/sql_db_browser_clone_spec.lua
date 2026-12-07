@@ -68,6 +68,21 @@ describe("db_browser resolve_conflict_names", function()
     assert.are.same({ "a", "b" }, calls)
   end)
 
+  it("leaves a nameless item unresolved instead of raising", function()
+    local resolved
+    with_hooked_exists(function() return false end, function()
+      copy.resolve_conflict_names(target, {
+        { name = vim.NIL }, { name = 42 }, { name = "posts" },
+      }, function(names) resolved = names end, function() error("must not cancel") end,
+      { skip_dialogs = true })
+    end)
+    -- The resolvable item keeps its slot; the others stay nil, so the caller
+    -- skips them rather than building a `vim.NIL .. "_copy"` name.
+    assert.is_nil(resolved[1])
+    assert.is_nil(resolved[2])
+    assert.equals("posts", resolved[3])
+  end)
+
   -- The existence probe fails closed: a query that errors (lost connection,
   -- revoked information_schema grant) reports "taken". Without a ceiling the
   -- suffix search re-probes forever and the paste never starts.
