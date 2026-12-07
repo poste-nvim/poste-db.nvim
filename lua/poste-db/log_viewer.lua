@@ -191,7 +191,24 @@ local function entry_table(entry)
 end
 M._entry_table = entry_table
 
-local function count_detail_lines(entry)
+--- SQL/error line counts for one entry. `build_lines`, `count_detail_lines`
+--- and the highlight pass all need them; computing them once per entry keeps
+--- an expansion linear instead of re-splitting the same SQL per detail line
+--- (measured: 1000 entries × 180-line SQL took 369k each_line calls).
+local function detail_geometry(entry)
+  local n_sql, n_err = 0, 0
+  local display_sql = clean_sql(entry.sql)
+  if display_sql and display_sql ~= "" then
+    for _ in util.each_line(display_sql) do n_sql = n_sql + 1 end
+  end
+  if entry.error and entry.error ~= "" then
+    for _ in util.each_line(entry.error) do n_err = n_err + 1 end
+  end
+  return n_sql, n_err
+end
+
+local function count_detail_lines(entry, n_sql, n_err)
+  if n_sql == nil then n_sql, n_err = detail_geometry(entry) end
   local n = 0
   if entry.connection or entry.database or entry.source then
     n = n + 1
@@ -199,17 +216,7 @@ local function count_detail_lines(entry)
   if entry.edit_summary then
     n = n + 1
   end
-  local display_sql = clean_sql(entry.sql)
-  if display_sql and display_sql ~= "" then
-    for _ in util.each_line(display_sql) do
-      n = n + 1
-    end
-  end
-  if entry.error and entry.error ~= "" then
-    for _ in util.each_line(entry.error) do
-      n = n + 1
-    end
-  end
+  n = n + n_sql + n_err
   n = n + 1 -- trailing blank line
   return n
 end
@@ -413,23 +420,10 @@ end
 --- @param line_idx number  Buffer line (1-indexed)
 --- @param text string SQL text for this line (without buffer prefix)
 --- @param offset number  Column offset in buffer
-local function apply_detail_highlights(line_idx, entry, detail_idx)
-  -- Precompute line counts for this entry
-  local n_sql = 0
-  local display_sql = clean_sql(entry.sql)
-  if display_sql and display_sql ~= "" then
-    for _ in util.each_line(display_sql) do
-      n_sql = n_sql + 1
-    end
-  end
-  local n_err = 0
-  if entry.error and entry.error ~= "" then
-    for _ in util.each_line(entry.error) do
-      n_err = n_err + 1
-    end
-  end
-
-  local line = vim.api.nvim_buf_get_lines(buf, line_idx - 1, line_idx, false)[1] or ""
+--- @param line string   the detail line already built for the buffer
+--- @param n_sql number  SQL line count from `detail_geometry`
+--- @param n_err number  error line count from `detail_geometry`
+local function apply_detail_highlights(line_idx, entry, detail_idx, line, n_sql, n_err)
   local line_len = #line
 
   if line_len == 0 then return end
@@ -565,9 +559,10 @@ local function build_lines()
     line_idx = line_idx + 1
     if expanded[idx] then
       -- SQL lines first
-      local display_sql2 = clean_sql(entry.sql)
-      if display_sql2 and display_sql2 ~= "" then
-        for sql_line in util.each_line(display_sql2) do
+      local n_sql, n_err = detail_geometry(entry)
+      local display_sql = clean_sql(entry.sql)
+      if display_sql and display_sql ~= "" then
+        for sql_line in util.each_line(display_sql) do
           table.insert(lines, "     " .. sql_line)
           line_idx = line_idx + 1
         end
@@ -632,9 +627,12 @@ local function render()
     apply_highlights(line_idx, entry, parts_by_line[line_idx])
     line_idx = line_idx + 1
     if expanded[idx] then
-      local dl = count_detail_lines(entry)
+      local n_sql, n_err = detail_geometry(entry)
+      local dl = count_detail_lines(entry, n_sql, n_err)
       for d = 1, dl do
-        apply_detail_highlights(line_idx, entry, d)
+        -- The buffer line was just built into `lines`; reuse it rather than
+        -- reading it back (one nvim_buf_get_lines per detail line).
+        apply_detail_highlights(line_idx, entry, d, lines[line_idx] or "", n_sql, n_err)
         line_idx = line_idx + 1
       end
     end
