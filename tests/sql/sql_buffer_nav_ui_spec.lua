@@ -23,6 +23,24 @@ describe("buffer_nav_ui", function()
     assert.equals("blog.sqlite", ui.format_conn_short("/tmp/blog.sqlite"))
   end)
 
+  it("renders with a null column name instead of dropping the winbar", function()
+    -- a `columns` entry whose name decoded to vim.NIL reached statusline_escape
+    -- (`s:gsub`) and raised inside the unpcall'd dataset redraw.
+    local left = ui.build_status_left({
+      type = "resultset",
+      row_count = 1,
+      columns = { { name = vim.NIL } },
+    }, {
+      sort = { col = 1, ascending = true },
+      filter_active = true,
+      filter_col_name = vim.NIL,
+      filter_val = "x",
+    })
+    assert.is_truthy(left)
+    assert.falsy(left:find("vim.NIL", 1, true))
+    assert.falsy(left:find("filter:", 1, true))
+  end)
+
   it("shows the name reverse-looked-up from the connection url", function()
     -- the binary echoes urls only (exec_file.rs); name_for_url maps the
     -- dataset's own url back to its connections.toml entry

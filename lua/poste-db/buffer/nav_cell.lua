@@ -2,6 +2,7 @@
 local C = require("poste-db.constants")
 local sql_state = require("poste-db.state")
 local sql_format = require("poste-db.format")
+local util = require("poste-db.util")
 
 local sql_highlights = require("poste-db.highlights")
 
@@ -149,7 +150,8 @@ function M.collect_column_values(tab, col)
     end
   end
 
-  local col_name = res.columns and res.columns[col] and res.columns[col].name or tostring(col)
+  local col_entry = res.columns and res.columns[col]
+  local col_name = (type(col_entry) == "table" and util.named(col_entry.name)) or tostring(col)
   return values, col_name
 end
 

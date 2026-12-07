@@ -11,8 +11,12 @@ local M = {}
 local ICON_DATABASE = "\239\135\128"
 local ICON_TABLE    = "\239\131\142"
 
---- Escape `%` for use inside a statusline/winbar string.
+--- Escape `%` for use inside a statusline/winbar string. The input can be a
+--- decoded JSON null or another non-string (a hostile row, a `columns` entry
+--- with no name); the winbar redraw runs unpcall'd, so reading it as a string
+--- here took the whole dataset render down.
 local function statusline_escape(s)
+  if type(s) ~= "string" then return "" end
   return (s:gsub("%%", "%%%%"))
 end
 
@@ -119,14 +123,14 @@ function M.build_status_left(meta, tab)
   if not meta or meta.type ~= "resultset" then return nil end
   -- A winbar redraw is not a place to fail: a JSON null in either count
   -- reached `%d` and raised, taking the dataset window's redraw with it.
-  local util = require("poste-db.util")
   local rows = util.finite_number(meta.total_rows, util.finite_number(meta.row_count, 0))
   local ms = util.finite_number(meta.total_execution_time_ms, 0)
 
   local left = string.format("  %d row%s · %dms", rows, rows == 1 and "" or "s", ms)
 
   if tab and tab.sort then
-    local col_name = meta.columns and meta.columns[tab.sort.col] and meta.columns[tab.sort.col].name
+    local col_entry = meta.columns and meta.columns[tab.sort.col]
+    local col_name = type(col_entry) == "table" and util.named(col_entry.name) or nil
     if col_name then
       local arrow = tab.sort.ascending and " ↑" or " ↓"
       left = left .. "   " .. statusline_escape(col_name) .. arrow
@@ -142,7 +146,8 @@ function M.build_status_left(meta, tab)
     end
   end
 
-  if tab and tab.filter_active and tab.filter_col_name then
+  local filter_col_name = tab and util.named(tab.filter_col_name) or nil
+  if tab and tab.filter_active and filter_col_name then
     local fv = tab.filter_val
     -- Same reading as search.lua's search_text_of: a decoded JSONB value is a
     -- table, and tostring rendered "table: 0x…" into the winbar.
@@ -158,7 +163,7 @@ function M.build_status_left(meta, tab)
     -- Column names and filter values come from the data, so a `%` in them must
     -- not reach the statusline as a format item.
     left = left .. string.format("  %sfilter: %s=%s%s",
-      "%#PosteDbDatasetFilterActive#", statusline_escape(tab.filter_col_name),
+      "%#PosteDbDatasetFilterActive#", statusline_escape(filter_col_name),
       statusline_escape(fvs), "%#PosteDbDatasetMeta#")
   end
 

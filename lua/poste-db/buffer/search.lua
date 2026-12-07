@@ -7,6 +7,7 @@ local sql_highlights = require("poste-db.highlights")
 local sql_format = require("poste-db.format")
 local float_window = require("poste-db.float_window")
 local notify = require("poste-db.notify")
+local util = require("poste-db.util")
 local M = {}
 
 -- Search keyword history for the prompt box (<Up>/<Down>), most-recent
@@ -399,7 +400,8 @@ function M.filter_by_current_cell()
   if is_paginated(tab) then
     row = row + (tab.page - 1) * tab.page_size
   end
-  local col_name = tab.meta.columns and tab.meta.columns[col] and tab.meta.columns[col].name or tostring(col)
+  local col_entry = tab.meta.columns and tab.meta.columns[col]
+  local col_name = (type(col_entry) == "table" and util.named(col_entry.name)) or tostring(col)
 
   tab.rows_source = tab.rows_source or res.rows
   local src_row = tab.view_indices and tab.view_indices[row] or row
