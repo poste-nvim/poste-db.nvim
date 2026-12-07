@@ -523,3 +523,19 @@ describe("export run", function()
     assert.equals("x\nonly", table.concat(vim.fn.readfile(out), "\n"))
   end)
 end)
+
+-- `"columns": [null]` / `"rows": [null]` are length-1 lists whose element is
+-- not a table; every formatter indexed `.name` / `row[i]` and raised.
+describe("export non-table column/row elements", function()
+  it("still formats when an element is null or a scalar", function()
+    local export = require("poste-db.export")
+    local data = {
+      columns = { { name = "a" }, vim.NIL, 42 },
+      rows = { { 1 }, vim.NIL, { 3 } },
+    }
+    for _, f in ipairs({ "format_csv", "format_tsv", "format_json", "format_markdown", "format_sql_insert" }) do
+      local ok, err = pcall(export._test[f], data, { table_name = "t", dialect = "postgres" })
+      assert.is_true(ok, f .. ": " .. tostring(err))
+    end
+  end)
+end)

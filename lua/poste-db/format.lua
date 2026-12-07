@@ -380,7 +380,10 @@ local function calc_column_widths(columns, rows, max_width, max_col_width, row_n
   local widths = {}
   local min_data_widths = {}
   for i, col in ipairs(columns) do
-    widths[i] = displaywidth(col.name)
+    -- A column element is wire data too: `"columns": [null]` / `[42]` used
+    -- to index userdata/number here and drop the whole result panel.
+    local name = type(col) == "table" and col.name or nil
+    widths[i] = displaywidth(name)
     min_data_widths[i] = widths[i]
   end
 
@@ -736,8 +739,14 @@ function M.plan_resultset_layout(data)
   if util.is_null(results) then results = {} end
   if #results == 0 then return nil end
   local res = util.result_entry(results[1])
-  local columns = res.columns
-  if util.is_null(columns) then columns = {} end
+  -- Normalize each column element once, at the layout seam: a decoded
+  -- `"columns": [null]` / `[42]` otherwise reached `col.name`/`col.type` in
+  -- the width, numeric and render passes and dropped the whole panel.
+  -- `util.result_entry` keeps a real table and reads a non-table as `{}`.
+  local columns = {}
+  for _, raw_col in ipairs(util.list(res.columns)) do
+    columns[#columns + 1] = util.result_entry(raw_col)
+  end
   local rows = res.rows
   if util.is_null(rows) then rows = {} end
 
@@ -751,12 +760,13 @@ function M.plan_resultset_layout(data)
 
   local numeric_cols = { false }
   for i = 1, #columns do
-    numeric_cols[i + 1] = is_numeric_column(rows, i, columns[i])
+    local col = type(columns[i]) == "table" and columns[i] or nil
+    numeric_cols[i + 1] = is_numeric_column(rows, i, col)
   end
 
   -- Normalize raw DB type names to ctype for editor type-checking
   for _, col in ipairs(columns) do
-    local raw = col.type
+    local raw = type(col) == "table" and col.type or nil
     if raw then
       col.ctype = normalize_type(raw)
     end
@@ -895,8 +905,9 @@ render_rows = function(layout, start, finish, row_provider, total_rows)
 
   line_num = line_num + 1
   local header_cells = { "#" }
-  for i, col in ipairs(columns) do
-    header_cells[i + 1] = col.name
+  for i = 1, #columns do
+    local col = columns[i]
+    header_cells[i + 1] = type(col) == "table" and col.name or nil
   end
   local header_line_str = data_row(header_cells, col_widths, {})
   lines[line_num] = header_line_str

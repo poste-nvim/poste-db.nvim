@@ -122,6 +122,27 @@ local function export_val(v)
   return tostring(v)
 end
 
+--- Normalize a decoded column list: a null/non-array list reads as empty and
+--- each entry as a table (a `"columns": [null]` element used to be indexed
+--- for `.name` and killed the export).
+local function normalize_columns(columns)
+  local out = {}
+  for _, c in ipairs(util.list(columns)) do
+    out[#out + 1] = util.result_entry(c)
+  end
+  return out
+end
+
+--- Normalize a decoded row list: a non-table row (`[null]`, `[42]`) reads as
+--- no cells rather than being indexed.
+local function normalize_rows(rows)
+  local out = {}
+  for _, r in ipairs(util.list(rows)) do
+    out[#out + 1] = util.result_entry(r)
+  end
+  return out
+end
+
 --- The result set to export plus the identity the formatters need.
 ---
 --- `info` cannot be read off `results[1]`: the runner puts `table_name` and
@@ -195,8 +216,8 @@ local function md_cell(s)
 end
 
 local function format_csv(data_result)
-  local cols = util.list(data_result.columns)
-  local rows = util.list(data_result.rows)
+  local cols = normalize_columns(data_result.columns)
+  local rows = normalize_rows(data_result.rows)
   local lines = {}
   local header = {}
   for _, col in ipairs(cols) do
@@ -214,8 +235,8 @@ local function format_csv(data_result)
 end
 
 local function format_tsv(data_result)
-  local cols = util.list(data_result.columns)
-  local rows = util.list(data_result.rows)
+  local cols = normalize_columns(data_result.columns)
+  local rows = normalize_rows(data_result.rows)
   local lines = {}
   local header = {}
   for _, col in ipairs(cols) do
@@ -233,8 +254,8 @@ local function format_tsv(data_result)
 end
 
 local function format_json(data_result)
-  local cols = util.list(data_result.columns)
-  local rows = util.list(data_result.rows)
+  local cols = normalize_columns(data_result.columns)
+  local rows = normalize_rows(data_result.rows)
   -- Duplicate result columns (`SELECT a.id, b.id FROM a JOIN b`) cannot be
   -- separate JSON object keys. The old last-write-wins silently dropped every
   -- earlier twin's values; suffixing keeps them (`id`, `id_2`). A result that
@@ -267,8 +288,8 @@ local function format_json(data_result)
 end
 
 local function format_markdown(data_result)
-  local cols = util.list(data_result.columns)
-  local rows = util.list(data_result.rows)
+  local cols = normalize_columns(data_result.columns)
+  local rows = normalize_rows(data_result.rows)
   local lines = {}
   local header_parts = {}
   for _, col in ipairs(cols) do
@@ -301,8 +322,8 @@ local function sql_escape_val(v, dialect)
 end
 
 local function format_sql_insert(data_result, info)
-  local cols = util.list(data_result.columns)
-  local rows = util.list(data_result.rows)
+  local cols = normalize_columns(data_result.columns)
+  local rows = normalize_rows(data_result.rows)
   local table_name = (info and info.table_name) or "export"
   local schema = (info and info.schema) or ""
   local dialect = (info and info.dialect) or "postgres"

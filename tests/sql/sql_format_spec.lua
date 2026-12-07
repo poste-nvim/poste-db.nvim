@@ -705,3 +705,22 @@ describe("format_dataset on explicitly-null envelope fields", function()
     assert.truthy(table.concat(lines, "\n"):find("a", 1, true))
   end)
 end)
+
+-- `"columns": [null]` / `[42]` is a length-1 column list whose element is
+-- not a table: the width, numeric and header passes each indexed it and the
+-- whole result panel was dropped.
+describe("format non-table column elements", function()
+  it("plans and renders a null/scalar column entry", function()
+    for _, col in ipairs({ vim.NIL, 42, true }) do
+      local layout = sql_format.plan_resultset_layout({
+        type = "resultset",
+        total_rows = 1,
+        results = { { columns = { col }, rows = { { "v" } } } },
+        connection = "", database = "", dialect = "postgres",
+      })
+      assert.is_not_nil(layout, tostring(col))
+      local lines = sql_format.render_page(layout, 1, 10)
+      assert.is_true(#lines > 0, tostring(col))
+    end
+  end)
+end)
