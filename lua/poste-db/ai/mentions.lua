@@ -3,6 +3,7 @@
 --- schema summaries resolve asynchronously via the poste binary introspection.
 
 local connections = require("poste-db.connections")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -62,16 +63,20 @@ end
 --- @param list table[] connection records
 --- @param prefix string|nil case-insensitive label prefix
 function M._candidates(list, prefix)
-  local pl = (prefix or ""):lower()
+  local pl = (type(prefix) == "string" and prefix or ""):lower()
   local out = {}
-  for _, conn in ipairs(list) do
-    local db = conn.database and conn.database ~= "" and conn.database or "db"
-    local label = conn.name .. "/" .. db
-    if pl == "" or label:lower():sub(1, #pl) == pl then
-      out[#out + 1] = {
-        label = label,
-        description = (conn.dialect or "") .. (conn.host and (" " .. conn.host) or ""),
-      }
+  for _, conn in ipairs(list or {}) do
+    local name = util.named(conn and conn.name)
+    if name then
+      local db = util.named(conn.database) or "db"
+      local label = name .. "/" .. db
+      if pl == "" or label:lower():sub(1, #pl) == pl then
+        out[#out + 1] = {
+          label = label,
+          description = (util.named(conn.dialect) or "")
+            .. (util.named(conn.host) and (" " .. conn.host) or ""),
+        }
+      end
     end
   end
   return out
@@ -92,14 +97,18 @@ end
 --- "- name (comment): id: int, user_id: int" — comment helps the AI map
 --- business semantics to tables/columns.
 function M.table_line(name, comment, columns)
-  local out = "- " .. name
+  local out = "- " .. (util.named(name) or "?")
   local c = clean_comment(comment)
   if c then out = out .. " (" .. c .. ")" end
   if type(columns) == "table" and #columns > 0 then
     local cols = {}
     for _, col in ipairs(columns) do
-      if type(col) == "table" and col.name then
-        local piece = col.name .. (col.type and (": " .. col.type) or "")
+      -- introspection JSON: a name/type is normally a string, but a null (or
+      -- a stray number/table) must not reach `..` and take the summary down
+      local col_name = type(col) == "table" and util.named(col.name) or nil
+      if col_name then
+        local piece = col_name
+          .. (util.named(col.type) and (": " .. col.type) or "")
         local cc = clean_comment(col.comment)
         if cc then piece = piece .. " (" .. cc .. ")" end
         cols[#cols + 1] = piece
@@ -128,8 +137,10 @@ function M.resolve(ref, cb)
       end
       local md = ("### Table `%s.%s`\nColumns:\n"):format(db, ref.table)
       for _, col in ipairs(columns) do
-        if type(col) == "table" and col.name then
-          local piece = "- " .. col.name .. (col.type and (": " .. col.type) or "")
+        local col_name = type(col) == "table" and util.named(col.name) or nil
+        if col_name then
+          local piece = "- " .. col_name
+            .. (util.named(col.type) and (": " .. col.type) or "")
           local cc = clean_comment(col.comment)
           if cc then piece = piece .. " (" .. cc .. ")" end
           md = md .. piece .. "\n"

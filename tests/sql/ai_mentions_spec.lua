@@ -26,6 +26,17 @@ describe("poste-db.ai.mentions", function()
       assert.truthy(got[1].description:find("mysql"))
       assert.are.equal("no-db/db", got[2].label)
     end)
+
+    it("skips a connection whose name or database is not a string", function()
+      local got = mentions._candidates({
+        { name = vim.NIL, database = "blog" },
+        { name = "ok", database = vim.NIL },
+        { name = 42, database = "x" },
+        nil,
+      })
+      assert.are.equal(1, #got)
+      assert.are.equal("ok/db", got[1].label)
+    end)
   end)
 
   describe("complete", function()
@@ -108,6 +119,24 @@ describe("poste-db.ai.mentions", function()
       assert.is_nil(mentions.match(nil))
       assert.is_nil(mentions.match(42))
       assert.is_nil(mentions.match({}))
+    end)
+  end)
+
+  describe("table_line", function()
+    it("skips a column whose name or type is not a string", function()
+      -- introspection JSON can carry a null/number where a name belongs;
+      -- concatenating it used to take the whole schema summary down
+      local line = mentions.table_line("users", nil, {
+        { name = "id", type = "int" },
+        { name = vim.NIL, type = "text" },
+        { name = "ok", type = vim.NIL },
+        { name = 42, type = "x" },
+      })
+      assert.equals("- users: id: int, ok", line)
+    end)
+
+    it("names a table whose name is not a string as a placeholder", function()
+      assert.equals("- ?", mentions.table_line(vim.NIL, nil, nil))
     end)
   end)
 end)

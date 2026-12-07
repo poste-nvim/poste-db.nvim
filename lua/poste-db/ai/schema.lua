@@ -29,6 +29,7 @@ end
 
 --- Boundary match so "user" doesn't match inside "user_id".
 local function word_in_text(name, text_l)
+  if type(name) ~= "string" or name == "" then return false end
   local pat = pattern_esc(name)
   return text_l:match("[^%w_]" .. pat .. "[^%w_]") ~= nil
     or text_l:match("^" .. pat .. "[^%w_]") ~= nil
@@ -39,8 +40,8 @@ local function word_in_text(name, text_l)
 end
 
 local function comment_of(entry, name)
-  for _, t in ipairs(entry.tables) do
-    if t.name == name then return t.comment end
+  for _, t in ipairs(entry.tables or {}) do
+    if type(t) == "table" and t.name == name then return t.comment end
   end
   return nil
 end
@@ -52,15 +53,20 @@ local function render(entry, expanded, scope)
   local md = "## Database schema (auto)\n"
     .. (db and ("Database `" .. db .. "`") or "Connection `" .. scope.connection .. "` (default database)")
     .. " tables:\n"
-  for _, t in ipairs(entry.tables) do
+  for _, t in ipairs(entry.tables or {}) do
+    -- introspection JSON: a null name would reach `..` and a table name is
+    -- what the model keys on, so a nameless row is skipped rather than shown
+    local name = type(t) == "table" and util.named(t.name) or nil
     local line
-    if expanded[t.name] and entry.columns[t.name] then
-      line = entry.columns[t.name]
+    if not name then
+      line = nil
+    elseif expanded[name] and entry.columns[name] then
+      line = entry.columns[name]
     else
-      line = "- " .. t.name
-      if t.comment and t.comment ~= "" then line = line .. " (" .. t.comment .. ")" end
+      line = "- " .. name
+      if util.named(t.comment) then line = line .. " (" .. t.comment .. ")" end
     end
-    md = md .. line .. "\n"
+    if line then md = md .. line .. "\n" end
   end
   if entry.capped and entry.capped > 0 then
     md = md .. "(+" .. entry.capped .. " more tables not listed)\n"
@@ -68,12 +74,13 @@ local function render(entry, expanded, scope)
   md = md .. "Use these names as-is; do not invent tables or columns."
   if #md > MAX_CHARS then
     -- drop expanded column lines (most verbose) until it fits
-    for _, t in ipairs(entry.tables) do
+    for _, t in ipairs(entry.tables or {}) do
       if #md <= MAX_CHARS then break end
-      if expanded[t.name] then
-        local short = "- " .. t.name
-        if t.comment and t.comment ~= "" then short = short .. " (" .. t.comment .. ")" end
-        md = md:gsub(vim.pesc(entry.columns[t.name]) .. "\n", short:gsub("%%", "%%%%") .. "\n", 1)
+      local name = type(t) == "table" and util.named(t.name) or nil
+      if name and expanded[name] and entry.columns[name] then
+        local short = "- " .. name
+        if util.named(t.comment) then short = short .. " (" .. t.comment .. ")" end
+        md = md:gsub(vim.pesc(entry.columns[name]) .. "\n", short:gsub("%%", "%%%%") .. "\n", 1)
       end
     end
     if #md > MAX_CHARS then md = util.utf8_safe_cut(md, MAX_CHARS) .. "\n(truncated)" end
@@ -90,16 +97,18 @@ local function expand_and_render(text, scope, entry, cb)
   -- second time degraded to its one-line form even though its columns sit
   -- in the cache (defeating the cache's whole purpose)
   local expanded = {}
-  for _, t in ipairs(entry.tables) do
-    if entry.columns[t.name] and word_in_text(t.name, text_l) then
-      expanded[t.name] = true
+  for _, t in ipairs(entry.tables or {}) do
+    local name = type(t) == "table" and util.named(t.name) or nil
+    if name and entry.columns[name] and word_in_text(name, text_l) then
+      expanded[name] = true
     end
   end
   local candidates = {}
-  for _, t in ipairs(entry.tables) do
+  for _, t in ipairs(entry.tables or {}) do
     if #candidates >= MAX_EXPAND then break end
-    if not entry.columns[t.name] and word_in_text(t.name, text_l) then
-      candidates[#candidates + 1] = t.name
+    local name = type(t) == "table" and util.named(t.name) or nil
+    if name and not entry.columns[name] and word_in_text(name, text_l) then
+      candidates[#candidates + 1] = name
     end
   end
   if #candidates == 0 then
