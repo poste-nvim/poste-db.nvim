@@ -65,12 +65,16 @@ function M.build_table_lines(items)
 end
 
 function M.build_column_info_lines(table_name, col)
+  -- Same convention as `build_table_lines`: a decoded value that is not a
+  -- string must not reach `..` (a table/boolean raises, a null userdata
+  -- renders as "vim.NIL").
+  local table_label = type(table_name) == "string" and table_name ~= "" and table_name or "?"
   local default = "(null)"
   if col.default ~= nil and col.default ~= vim.NIL then
     default = tostring(col.default)
   end
   local lines = {
-    "  Table:    " .. table_name,
+    "  Table:    " .. table_label,
     -- `col.type or ""` kept a decoded JSON null (vim.NIL is truthy) and the
     -- line rendered "Type: vim.NIL". Guard the one shape that reaches here
     -- from the binary; any other scalar still stringifies as before.
