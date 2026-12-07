@@ -92,17 +92,22 @@ end
 local function filter_matches(entry)
   if filter_text == "" then return true end
   local lower = filter_text:lower()
-  if (entry.table or ""):lower():find(lower, 1, true) then return true end
-  if (entry.connection or ""):lower():find(lower, 1, true) then return true end
-  if (entry.status or ""):lower():find(lower, 1, true) then return true end
-  if (entry.database or ""):lower():find(lower, 1, true) then return true end
-  if (entry.source or ""):lower():find(lower, 1, true) then return true end
-  if (entry.sql or ""):lower():find(lower, 1, true) then return true end
+  -- `entry.x or ""` keeps a JSON-null (truthy vim.NIL) and `:lower()` then
+  -- indexes a userdata. Normalized journal rows never carry one, but a
+  -- hand-built entry (the same shape the `_test` seam accepts) may.
+  local function hit(v)
+    local s = util.named(v)
+    return s ~= nil and s:lower():find(lower, 1, true) ~= nil
+  end
+  if hit(entry.table) or hit(entry.connection) or hit(entry.status)
+      or hit(entry.database) or hit(entry.source) or hit(entry.sql) then
+    return true
+  end
   -- The error text is the one field an expanded entry shows that the filter
   -- skipped: the highlight pass already marks matches on error detail lines,
   -- so searching for the reason ("Timeout", "does not exist") filtering the
   -- list down to nothing read the filter as broken rather than as scoped.
-  if (entry.error or ""):lower():find(lower, 1, true) then return true end
+  if hit(entry.error) then return true end
   return false
 end
 M._filter_matches = filter_matches
@@ -142,7 +147,10 @@ end
 M._format_time = format_time
 
 local function preview_sql(sql, max_len)
-  if not sql or sql == "" then return "" end
+  -- `not sql` does not catch a decoded null: vim.NIL is truthy and its
+  -- `:match` raises. A filtered-out or malformed entry reaches here too.
+  sql = util.named(sql)
+  if not sql then return "" end
   local first_line = sql:match("^(.-)\n")
   if first_line then
     first_line = (first_line:gsub("%s+$", ""))
@@ -169,6 +177,7 @@ end
 M._clean_sql = clean_sql
 
 local function guess_table(sql)
+  sql = util.named(sql)
   if not sql then return nil end
   local patterns = {
     "[Jj][Oo][Ii][Nn]%s+([%w_]+)",
@@ -190,8 +199,15 @@ end
 M._guess_table = guess_table
 
 local function entry_table(entry)
-  if entry.table and entry.table ~= "" then return entry.table end
-  if entry.table_name and entry.table_name ~= "" then return entry.table_name end
+  -- A number is displayable text (`table = 7` from a hand-built row); a
+  -- decoded null is not. `util.named` would drop the number too.
+  local function shown(v)
+    if type(v) == "string" then return v ~= "" and v or nil end
+    if type(v) == "number" or type(v) == "boolean" then return tostring(v) end
+    return nil
+  end
+  local table_name = shown(entry.table) or shown(entry.table_name)
+  if table_name then return table_name end
   return guess_table(entry.sql)
 end
 M._entry_table = entry_table

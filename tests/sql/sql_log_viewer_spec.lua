@@ -31,6 +31,12 @@ describe("log viewer _preview_sql", function()
     assert.equals("", log._preview_sql(nil, 50))
   end)
 
+  it("returns empty string for a decoded JSON null", function()
+    -- `not sql` does not catch vim.NIL (truthy); `sql:match` then raised on
+    -- the userdata and took the whole sidebar render with it.
+    assert.equals("", log._preview_sql(vim.NIL, 50))
+  end)
+
   it("returns SQL unchanged when under max length", function()
     assert.equals("SELECT 1", log._preview_sql("SELECT 1", 50))
   end)
@@ -156,6 +162,17 @@ end)
 describe("log viewer _filter_matches", function()
   it("matches everything when filter is empty", function()
     assert.is_true(log._filter_matches({ table = "posts" }))
+  end)
+
+  it("ignores decoded-null fields instead of matching everything", function()
+    -- `entry.table or ""` kept the truthy vim.NIL, `:lower()` raised (or a
+    -- filtered-out row still matched). Only a real string may count.
+    log._set_filter_text("zzz")
+    assert.is_false(log._filter_matches({
+      table = vim.NIL, connection = vim.NIL, status = vim.NIL,
+      database = vim.NIL, source = vim.NIL, sql = vim.NIL, error = vim.NIL,
+    }))
+    log._set_filter_text("")
   end)
 
   it("matches by table name", function()
@@ -337,6 +354,12 @@ describe("log viewer _guess_table", function()
 end)
 
 describe("log viewer _entry_table", function()
+  it("falls through a decoded-null name to the SQL guess", function()
+    -- `entry.table ~= ""` is true for vim.NIL, so the null used to win and
+    -- reached pad_table/`..` as a userdata.
+    assert.equals("posts", log._entry_table({ table = vim.NIL, sql = "SELECT * FROM posts" }))
+    assert.is_nil(log._entry_table({ table = vim.NIL, table_name = vim.NIL, sql = "BEGIN" }))
+  end)
   it("uses entry.table when set", function()
     assert.equals("posts", log._entry_table({ table = "posts", sql = "SELECT 1" }))
   end)
