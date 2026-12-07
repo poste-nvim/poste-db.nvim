@@ -1,6 +1,7 @@
 --- SQL snippet definitions for blink.cmp integration.
 --- Built-in snippets are organized as *categories* (e.g. create_table) with
---- per-dialect template variants (mysql/mariadb/postgres/sqlite + default).
+--- per-dialect template variants (mysql/mariadb/postgres/sqlite/mssql/
+--- clickhouse + default).
 --- Triggers map to a category; the active template is chosen by dialect at
 --- completion time:
 ---
@@ -14,7 +15,7 @@
 
 local M = {}
 
---- @type table<string, {label:string, default:string, mysql?:string, mariadb?:string, postgres?:string, sqlite?:string}>
+--- @type table<string, {label:string, default:string, mysql?:string, mariadb?:string, postgres?:string, sqlite?:string, mssql?:string, clickhouse?:string}>
 local CATEGORIES = {
   create_table = {
     label = "create table template",
@@ -179,7 +180,7 @@ end
 
 --- Pick a category template for a dialect (lowercased), falling back
 --- mariadb -> mysql -> default.
---- @param cat {default:string, mysql?:string, mariadb?:string, postgres?:string, sqlite?:string, mssql?:string}
+--- @param cat {default:string, mysql?:string, mariadb?:string, postgres?:string, sqlite?:string, mssql?:string, clickhouse?:string}
 --- @param dialect string|nil
 --- @return string
 local function pick_template(cat, dialect)
@@ -211,7 +212,7 @@ end
 --- routed through the active dialect.
 --- Items have data.snippet = true so the execute handler can expand them.
 --- @param prefix string
---- @param dialect string|nil  connection dialect (postgres/mysql/mariadb/sqlite)
+--- @param dialect string|nil  connection dialect (postgres/mysql/mariadb/sqlite/mssql/clickhouse)
 function M.get_completion_items(prefix, dialect)
   local items = {}
   local seen = {}
