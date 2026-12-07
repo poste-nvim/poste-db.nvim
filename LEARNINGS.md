@@ -753,3 +753,20 @@ framer exists because the same jobstart line-assembly bug was fixed twice).
 *Latest: 2026-12-06 round-11 audit session (#37 double-decode at an already-
 decoded seam; shared NDJSON framer). When adding an entry, keep the format:
 what happened (with file:line) → the rule (an executable check to run).*
+
+## 38. A cross-cutting literal pasted at 180 sites is a missing module
+
+`vim.notify(msg, level, { title = const.PLUGIN_TITLE })` appeared 182 times
+across 42 modules, and the same constant was spelled three ways
+(`const.PLUGIN_TITLE`, `constants.PLUGIN_TITLE`, `C.TITLE`); 17 more calls
+omitted the title entirely, so those messages lost their plugin name. Every
+message also had to be audited by hand, because the rule lived in the
+boilerplate rather than one place.
+
+**Rule**: before pasting a logger/notifier/errno shape into a new call site,
+grep for an existing wrapper first — `rg -n 'function M\.(info|warn|error)'
+lua/poste-db` finds `log.lua` (file sink) and `db_browser/notify.lua`
+(flash floats). Two facades for two different *policies* is right; a
+third name is the smell. The wrapper must resolve `vim.notify` **per call**,
+never at require time, or the ten specs that stub the global see the real
+one (`notify.lua`, and `db_browser/notify.error` for the same reason).
