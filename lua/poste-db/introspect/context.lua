@@ -232,18 +232,24 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
         table_name = name ~= "" and name or cword,
       }
     end
-    if not is_table and #tables > 0
-      and not SKIP_KEYWORDS[util.unquote_ident(tables[1].name):lower()] then
-      return {
-        kind = "column",
-        db = db,
-        -- `name or alias` kept a table/boolean name; unquote_ident then
-        -- raised. Prefer the name only when it is a real one.
-        parent_table = util.unquote_ident(tables[1].name) ~= "" and
-          util.unquote_ident(tables[1].name) or util.unquote_ident(tables[1].alias),
-        parent_schema = tables[1].schema,
-        column_name = cword,
-      }
+    -- The detected `tables` list is decoded JSON: an element can be a
+    -- number/null userdata, so read it as a record before indexing it.
+    local first = tables[1] and util.result_entry(tables[1]) or nil
+    if not is_table and first
+      and not SKIP_KEYWORDS[util.unquote_ident(first.name):lower()] then
+      -- `name or alias` kept a table/boolean name; unquote_ident then
+      -- raised. Prefer the name only when it is a real one.
+      local parent_table = util.unquote_ident(first.name)
+      if parent_table == "" then parent_table = util.unquote_ident(first.alias) end
+      if parent_table ~= "" then
+        return {
+          kind = "column",
+          db = db,
+          parent_table = parent_table,
+          parent_schema = first.schema,
+          column_name = cword,
+        }
+      end
     end
   end
 

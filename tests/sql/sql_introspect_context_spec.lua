@@ -120,6 +120,26 @@ describe("introspect context", function()
       column_name = "name",
     }, target)
   end)
+
+  it("drops a column target whose table entry is not a record", function()
+    -- `tables` comes from decoded JSON: a scalar or null element must not be
+    -- indexed as a table.
+    for _, entry in ipairs({ 42, vim.NIL, "authors" }) do
+      local target = ctx.resolve_detected_target({
+        ctx_type = "column",
+        tables = { entry },
+      }, "name", "main")
+      assert.is_nil(target)
+    end
+  end)
+
+  it("drops a column target when neither name nor alias is a name", function()
+    local target = ctx.resolve_detected_target({
+      ctx_type = "column",
+      tables = { { name = vim.NIL, alias = 42, schema = "blog" } },
+    }, "name", "main")
+    assert.is_nil(target)
+  end)
 end)
 
 describe("introspect context quoted names", function()
