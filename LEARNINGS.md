@@ -923,3 +923,32 @@ and re-export from the real implementation.
 specs that stub its candidate host. In this repo a spec's stub is part of the
 module's contract; a helper that needs nothing belongs in `util` (or another
 leaf), not behind a host that tests replace.
+
+## 49. `or` keeps the truthy userdata, and `false` is not "absent"
+
+`opts.hl or "Title"` looked like a default. `vim.NIL` is truthy, so a decoded
+null highlight name sailed through and raised later inside
+`nvim_buf_set_extmark` ("Invalid 'hl_group'"), far from the read. The same
+shape appeared with `opts.char or "─"`, `opts.ellipsis or "..."` and
+`opts.sep or "  "`: the fix for numeric widths then rewrote them with
+`display_text`, which silently changed an intentional `""` back to the
+default.
+
+**Rule**: at a wire seam, spell out which values mean "absent". For a group
+name accept only a non-empty string (`hl_or`); for display text take the
+default on nil/JSON null/false and let an explicit `""` through (`text_or`).
+`x or default` is never a null guard.
+
+## 50. A width is a number, not a request to allocate
+
+`layout.progress` clamped its percentage but not `bar_width`; `1e999` decodes
+to `math.huge`, and `string.rep("░", math.huge)` aborted the render with "not
+enough memory". The first fix covered one entry; probing each sibling with the
+same value showed `pad`, `separator`, `paragraph` and `keymaps` had the same
+hole. A non-finite counter was worse in a quieter way: `string.format("%d",
+math.huge)` clamps to int64 max, so the bar claimed `9223372036854775807/10`.
+
+**Rule**: every caller-supplied width goes through one clamp, every counter
+through one finite/bounded coercion. When a hostile value breaks one render
+helper, test the whole family before calling the fix done — they were copied
+from the same source.
