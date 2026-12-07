@@ -4,7 +4,13 @@ local state_stub = {
   context = { connection = nil, database = nil },
   log = function() end,  -- merged poste.state surface (state.log caller)
 }
-local util_stub = { find_file_upwards = function() return nil end }
+-- get_search_dir is the real rule (it only reads buffers/cwd); the spec stubs
+-- util for the toml walk, not for that helper.
+local real_util = require("poste-db.util")
+local util_stub = {
+  find_file_upwards = function() return nil end,
+  get_search_dir = real_util.get_search_dir,
+}
 local select_stub = { select = function() end }
 
 package.loaded["poste-db.cli"] = cli_stub

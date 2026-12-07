@@ -13,25 +13,15 @@ local M = {}
 -----------------------------------------------------------------------
 -- Get search directory for connections.toml
 -----------------------------------------------------------------------
---- Directory connections.toml discovery starts from: `buf`'s directory when
---- its name is a filesystem path, cwd otherwise. Pseudo buffers carry a
---- non-empty URI name (poste://dataset, poste://db_browser, health://,
---- term://…), so the naive "buffer name wins" rule used to resolve them to
---- "poste:" / "health:" and could read a different connections.toml than the
---- SQL file being edited. Detecting the scheme rather than `buftype` keeps a
---- named nofile buffer that does point at a real path usable. Single copy
---- shared by :PosteDbInfo, :checkhealth, completion/data.lua and the
---- db_browser/import search paths — do not fork it again.
+--- Directory connections.toml discovery starts from. The "real file buffer,
+--- else cwd" rule lives in util.get_search_dir so the db_browser/import/nav
+--- paths can share it without requiring this module (they are loaded with
+--- minimal stubs in specs); this is the public entry point :PosteDbInfo,
+--- :checkhealth and completion/data.lua call.
 --- @param buf number|nil Buffer to derive the directory from; defaults to 0.
 --- @return string
 function M.get_search_dir(buf)
-  buf = buf or 0
-  if not vim.api.nvim_buf_is_valid(buf) then return vim.fn.getcwd() end
-  local buf_name = vim.api.nvim_buf_get_name(buf)
-  if buf_name ~= "" and not buf_name:match("^%a[%w+.-]*://") then
-    return vim.fn.fnamemodify(buf_name, ":p:h")
-  end
-  return vim.fn.getcwd()
+  return util.get_search_dir(buf)
 end
 
 -----------------------------------------------------------------------

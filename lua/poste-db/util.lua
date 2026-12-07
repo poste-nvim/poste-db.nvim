@@ -246,6 +246,27 @@ function M.find_file_upwards(filename, start_dir)
   end
 end
 
+--- Directory that config discovery (`connections.toml`, `.env`, `env.json`)
+--- starts from: `buf`'s directory when its name is a filesystem path, cwd
+--- otherwise. Pseudo buffers carry a URI name (poste://dataset,
+--- poste://db_browser, health://, term://…), so the naive "buffer name wins"
+--- rule resolved them to "poste:" / "health:" and could read a different
+--- connections.toml than the SQL file being edited. Detecting the scheme
+--- rather than `buftype` keeps a named nofile buffer that does point at a
+--- real path usable. Lives here, dependency-free, so the browser/import/nav
+--- paths and connections.lua all share one copy without a require cycle.
+--- @param buf number|nil Buffer to derive the directory from; defaults to 0.
+--- @return string
+function M.get_search_dir(buf)
+  buf = buf or 0
+  if not vim.api.nvim_buf_is_valid(buf) then return vim.fn.getcwd() end
+  local buf_name = vim.api.nvim_buf_get_name(buf)
+  if buf_name ~= "" and not buf_name:match("^%a[%w+.-]*://") then
+    return vim.fn.fnamemodify(buf_name, ":p:h")
+  end
+  return vim.fn.getcwd()
+end
+
 --- A statement's affected-row count as the response envelope carries it: a
 --- number, or nil for "the statement returned no rows and changed nothing"
 --- (a SELECT has no count at all). JSON null decodes to the truthy `vim.NIL`,

@@ -17,7 +17,7 @@ local get_columns_from_node = require("poste-db.db_browser.ops_sql").get_columns
 --- The directory the connection's env.json / .env are searched from: the
 --- shared "real file buffer, else cwd" rule from connections.lua.
 local function get_search_dir(context)
-  return require("poste-db.connections").get_search_dir(context.source_buf)
+  return require("poste-db.util").get_search_dir(context.source_buf)
 end
 
 local function fetch_columns_async(node, context, callback)

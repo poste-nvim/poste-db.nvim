@@ -10,7 +10,7 @@ local notify = require("poste-db.notify")
 local M = {}
 
 function M.build_connection_search_dir(buf)
-  return require("poste-db.connections").get_search_dir(buf)
+  return util.get_search_dir(buf)
 end
 
 function M.find_connection_target_line(config_lines, conn_name)

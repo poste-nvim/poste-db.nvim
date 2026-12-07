@@ -33,7 +33,7 @@ end
 --- file buffer, else cwd" rule as connections.toml discovery, so a browser
 --- opened over another project's SQL file looks in that project.
 function M.get_search_dir(source_buf)
-  return require("poste-db.connections").get_search_dir(source_buf)
+  return core_util.get_search_dir(source_buf)
 end
 
 function M.find_table_node(line_to_node, start_idx)
