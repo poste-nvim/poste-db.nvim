@@ -218,7 +218,7 @@ function M.show_table_ddl()
   if after_dot_col then
     -- alias.column pattern: resolve alias via context detection
     local detected_target = detect_target_at(end_col + 1 + #after_dot_col, after_dot_col)
-    local action = target_resolver.resolve_detected_action(detected_target, db, cword)
+    local action = target_resolver.resolve_detected_action(detected_target, db)
     if action and action.kind == "column" and action.parent_table then
       column.show_column_info(conn, action.db or db, action.parent_table, action.column_name, action.parent_schema, guarded_show(token))
       return
@@ -227,7 +227,7 @@ function M.show_table_ddl()
 
   -- Check if cword is a column name (not a table) via context detection
   local detected_target = detect_target_at(end_col, nil)
-  local action = target_resolver.resolve_detected_action(detected_target, db, cword)
+  local action = target_resolver.resolve_detected_action(detected_target, db)
   if action then
     if action.kind == "list_tables" and action.db then
       table_helper.show_database_tables(conn, action.db, guarded_show(token))

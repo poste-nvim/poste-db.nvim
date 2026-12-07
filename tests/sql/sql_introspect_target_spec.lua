@@ -50,4 +50,23 @@ describe("introspect target resolver", function()
       column_name = "name",
     }, "main", "name"))
   end)
+
+  it("drops a target whose names are not strings instead of raising", function()
+    -- The detected target comes from decoded JSON: a numeric db/name used to
+    -- reach `:lower()`.
+    assert.is_nil(target.resolve_detected_action({
+      kind = "column",
+      parent_table = 42,
+      column_name = "title",
+    }, "main"))
+    assert.is_nil(target.resolve_detected_action({
+      kind = "column",
+      parent_table = "posts",
+      column_name = vim.NIL,
+    }, "main"))
+    assert.is_nil(target.resolve_detected_action({
+      kind = "ddl",
+      table_name = 42,
+    }, "main"))
+  end)
 end)
