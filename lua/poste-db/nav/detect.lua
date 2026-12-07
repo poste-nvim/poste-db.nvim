@@ -26,15 +26,25 @@ local function table_target(full_ctx, prefix, table_name, column_name)
 end
 
 local function prefix_of(t)
-  return t and util.unquote_ident(t.schema) ~= "" and t.schema or nil
+  if type(t) ~= "table" then return nil end
+  -- A decoded null/number is not a prefix; the unquoted spelling is what the
+  -- caller concatenates (`schema .. "." .. table`), so strip the quotes here
+  -- rather than handing `` `app` `` to the browser as a namespace.
+  local schema = util.named(t.schema)
+  if not schema then return nil end
+  schema = util.unquote_ident(schema)
+  return schema ~= "" and schema or nil
 end
 
 --- A detect entry's bare name field: quotes stripped, nil preserved (NOT ""
 --- — callers chain these into `or` fallbacks, and "" is truthy in Lua).
 local function bare(t, field)
   local v = t and t[field]
-  if not v then return nil end
-  return util.unquote_ident(v)
+  if type(v) ~= "string" then return nil end
+  -- unquote_ident answers "" for a non-string and for `""`; both mean "no
+  -- name", and "" would defeat the caller's `or cword` fallback.
+  local name = util.unquote_ident(v)
+  return name ~= "" and name or nil
 end
 
 local function table_by_name(parsed, name)

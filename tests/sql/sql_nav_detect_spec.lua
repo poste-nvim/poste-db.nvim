@@ -230,6 +230,37 @@ describe("nav_detect dotted prefix", function()
     assert.is_nil(target.schema)
     assert.equals("blog", target.database)
   end)
+
+  -- The prefix is concatenated onto the table name by nav/handlers
+  -- (`schema .. "." .. table`), so a quoted spelling must come back bare and
+  -- a null/number must mean "no prefix", not a userdata in that concat.
+  it("strips quotes from the prefix and ignores a non-name schema", function()
+    local quoted = detect.resolve_detected_table_target({
+      ctx_type = "table",
+      tables = { { name = "users", schema = "`app`" } },
+    }, "select * from app.users", 22, "users", ctx)
+    assert.equals("app", quoted.schema)
+
+    for _, schema in ipairs({ vim.NIL, 42 }) do
+      local target = detect.resolve_detected_table_target({
+        ctx_type = "table",
+        tables = { { name = "users", schema = schema } },
+      }, "select * from users", 18, "users", ctx)
+      assert.is_nil(target.schema)
+    end
+  end)
+
+  -- A non-string detect name used to unquote to "" — truthy, so it defeated
+  -- `bare(..) or cword` and the navigation target had an empty table name.
+  it("falls back to the cword when the entry's name is not a name", function()
+    for _, name in ipairs({ vim.NIL, 42, {}, "" }) do
+      local target = detect.resolve_detected_table_target({
+        ctx_type = "table",
+        tables = { { name = name } },
+      }, "select * from users", 18, "users", ctx)
+      assert.equals("users", target.table_name)
+    end
+  end)
 end)
 
 describe("constants.dotted_prefix_is_database", function()
