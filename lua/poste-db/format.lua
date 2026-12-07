@@ -709,7 +709,7 @@ function M.format_dataset(r)
   end
 
   -- Fallback: raw JSON
-  return split_lines(vim.json.encode(data)), { type = "raw" }
+  return split_lines(util.json_encode_safe(data) or vim.inspect(data)), { type = "raw" }
 end
 
 ----------------------------------------------------------------------

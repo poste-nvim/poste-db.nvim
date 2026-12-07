@@ -116,7 +116,7 @@ local function export_val(v)
   -- %.0f is exact for EVERY integral double (2^53 exported as
   -- 9.007199254741e+15 = …000, off by 8, under the old <2^53 cap) — the same
   -- rule ident.quote_literal follows.
-  if type(v) == "number" and v == math.floor(v) and not ident.is_non_finite(v) then
+  if type(v) == "number" and v == math.floor(v) and not util.is_non_finite(v) then
     return string.format("%.0f", v)
   end
   return tostring(v)
@@ -263,7 +263,7 @@ local function format_json(data_result)
     end
     table.insert(objects, obj)
   end
-  return vim.json.encode(objects)
+  return util.json_encode_safe(objects) or "[]"
 end
 
 local function format_markdown(data_result)

@@ -32,7 +32,9 @@ function M.run(conn_name, database, sql, on_result, on_error)
     log_extra = { connection = conn_name },
   }, {
     on_response = function(resp)
-      if on_result then on_result(vim.json.encode(resp)) end
+      -- The browser consumer decodes this again; a response body carrying an
+      -- infinity (only possible from a corrupt stream) must not raise here.
+      if on_result then on_result(util.json_encode_safe(resp) or "{}") end
     end,
     on_error = function(message)
       if on_error then on_error(message) end

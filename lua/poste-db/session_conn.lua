@@ -113,11 +113,11 @@ local function build_sequence_response(session, results)
       and (verdict.carries_resultset(r) or verdict.is_query_sql(r.sql or "")) then
       is_query = true
     end
-    total_rows = total_rows + (r.row_count or 0)
+    total_rows = total_rows + util.finite_number(r.row_count, 0)
     if not r.failed and r.affected_rows then
-      total_affected = total_affected + r.affected_rows
+      total_affected = total_affected + util.finite_number(r.affected_rows, 0)
     end
-    total_ms = total_ms + (r.execution_time_ms or 0)
+    total_ms = total_ms + util.finite_number(r.execution_time_ms, 0)
   end
   local has_error = failed > 0
   local body_obj = {
@@ -135,7 +135,7 @@ local function build_sequence_response(session, results)
   return {
     status = has_error and "error" or "ok",
     latency_ms = total_ms,
-    body = vim.json.encode(body_obj),
+    body = util.json_encode_safe(body_obj) or "{}",
     connection = session.conn_url,
     database = session.database,
     dialect = session.dialect,
@@ -221,9 +221,9 @@ local function build_response(event, session)
   local results = { {
     columns = event.columns or {},
     rows = event.rows or {},
-    row_count = tonumber(event.row_count) or 0,
+    row_count = util.finite_number(event.row_count, 0),
     affected_rows = aff,
-    execution_time_ms = tonumber(event.execution_time_ms) or 0,
+    execution_time_ms = util.finite_number(event.execution_time_ms, 0),
   } }
   -- Shared classification (verdict.carries_resultset): a clean result is a
   -- resultset when it has no affected count or any columns/rows. The old
@@ -252,9 +252,9 @@ local function build_response(event, session)
     type = is_query and "resultset" or "affected",
     results = results,
     total_results = 1,
-    total_rows = tonumber(event.row_count) or 0,
+    total_rows = util.finite_number(event.row_count, 0),
     total_affected = (not has_err and aff) or 0,
-    total_execution_time_ms = tonumber(event.execution_time_ms) or 0,
+    total_execution_time_ms = util.finite_number(event.execution_time_ms, 0),
     connection = session.conn_url,
     database = session.database or "",
     dialect = session.dialect,
@@ -263,8 +263,8 @@ local function build_response(event, session)
 
   return {
     status = has_err and "error" or "ok",
-    latency_ms = tonumber(event.execution_time_ms) or 0,
-    body = vim.json.encode(body_obj),
+    latency_ms = util.finite_number(event.execution_time_ms, 0),
+    body = util.json_encode_safe(body_obj) or "{}",
     connection = session.conn_url,
     database = session.database,
     dialect = session.dialect,

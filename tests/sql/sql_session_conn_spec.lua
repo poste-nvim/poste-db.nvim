@@ -563,6 +563,20 @@ describe("session_conn build_sequence_response", function()
     assert.equals(1, body.total_affected, "a rejected statement affected nothing")
     assert.equals(5, body.total_execution_time_ms)
   end)
+
+  it("coerces a non-finite event time instead of failing to encode the body", function()
+    -- A corrupt `execution_time_ms: 1e999` decodes to math.huge. The body
+    -- encode then raised inside the response callback, so the request never
+    -- reported; an infinite total also rendered as int64 max milliseconds.
+    local resp = build(session, {
+      { affected_rows = 1, row_count = 0, execution_time_ms = 1e999 },
+    })
+    assert.equals(0, resp.latency_ms)
+    local body = vim.json.decode(resp.body)
+    assert.equals(0, body.total_execution_time_ms)
+    -- the offending leaf still rides along, spelled the way the binary does
+    assert.equals("Infinity", body.results[1].execution_time_ms)
+  end)
 end)
 
 describe("session_conn on_session_stdout line assembly", function()

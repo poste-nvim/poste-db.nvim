@@ -217,7 +217,7 @@ local function build_response(events, conn, shown_db)
         rows = ev.rows or {},
         row_count = tonumber(ev.row_count) or 0,
         affected_rows = util.affected_rows(ev.affected_rows),
-        execution_time_ms = tonumber(ev.execution_time_ms) or 0,
+        execution_time_ms = util.finite_number(ev.execution_time_ms, 0),
       }
       -- Text is optional and, over JSON, may arrive as null (`vim.NIL`, which is
       -- truthy and raises when a consumer concatenates it) or empty. Normalise
@@ -242,7 +242,7 @@ local function build_response(events, conn, shown_db)
       end
       if ev.status ~= "ok" then failed = failed + 1 end
     elseif ev.type == "summary" then
-      total_ms = tonumber(ev.total_time_ms) or 0
+      total_ms = util.finite_number(ev.total_time_ms, 0)
       dialect = ev.dialect or dialect
       connection = ev.connection or connection
       database = ev.database or database
@@ -289,7 +289,7 @@ local function build_response(events, conn, shown_db)
   return {
     status = has_error and "error" or "ok",
     latency_ms = total_ms,
-    body = vim.json.encode(body_obj),
+    body = util.json_encode_safe(body_obj) or "{}",
     connection = connection,
     database = database,
     dialect = dialect,

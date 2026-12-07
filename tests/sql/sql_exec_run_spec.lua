@@ -56,6 +56,24 @@ describe("exec_run", function()
       assert.equals("no such table: missing", body.results[1].error)
     end)
 
+    it("survives a non-finite execution time from a corrupt stream", function()
+      -- `1e999` in the wire JSON decodes to math.huge; the old body encode
+      -- raised on it inside the response callback, before the request could
+      -- be cleared.
+      local resp = exec_run.build_response({
+        { type = "result", seq = 1, status = "ok", sql = "SELECT 1",
+          row_count = 1, affected_rows = vim.NIL, execution_time_ms = 1e999,
+          columns = { { name = "x" } }, rows = { { 1 } } },
+        { type = "summary", total_time_ms = 1e999, dialect = "sqlite",
+          connection = "sqlite::memory:", database = nil },
+      }, "sqlite::memory:", "")
+
+      assert.equals(0, resp.latency_ms)
+      local body = vim.json.decode(resp.body)
+      assert.equals(0, body.total_execution_time_ms)
+      assert.equals(0, body.results[1].execution_time_ms)
+    end)
+
     it("classifies a SELECT as resultset even if affected_rows is reported as 0", function()
       -- Regression: some drivers/binary versions report affected_rows=0 for a
       -- SELECT; must not be misclassified as an affected/Query OK response.
