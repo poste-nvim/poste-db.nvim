@@ -192,15 +192,16 @@ function M.execute_import(table_info, valid_rows, col_map, table_cols, callback)
         end
 
         local affected = 0
-        if body.results then
-          for _, result in ipairs(body.results) do
-            -- A rejected statement applied nothing, so its number stays out of the
-            -- count: this sum is what the summary line prints as "Imported N rows",
-            -- and a driver can report matched rows for a statement it then refused.
-            if not verdict.classify(result) then
-              local ar = result.affected_rows
-              if type(ar) == "number" then affected = affected + ar end
-            end
+        -- `"results": null` is the truthy vim.NIL and `[null]` exposes a bare
+        -- index; both used to raise here after the chunk had committed.
+        for _, raw_result in ipairs(util.list(body.results)) do
+          local result = util.result_entry(raw_result)
+          -- A rejected statement applied nothing, so its number stays out of the
+          -- count: this sum is what the summary line prints as "Imported N rows",
+          -- and a driver can report matched rows for a statement it then refused.
+          if not verdict.classify(result) then
+            local ar = result.affected_rows
+            if type(ar) == "number" then affected = affected + ar end
           end
         end
         total_imported = total_imported + affected
