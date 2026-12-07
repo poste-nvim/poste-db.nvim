@@ -74,6 +74,22 @@ describe("nav_detect alias prefix", function()
   end)
 end)
 
+describe("nav_detect keyword words", function()
+  it("does not treat a keyword-shaped alias as the table", function()
+    -- `CASE … WHEN … END` parses with `end` in the alias slot. The nav copy
+    -- of pick_table_match had no keyword guard, so K on END resolved that
+    -- pseudo-alias; introspection's copy already skipped it.
+    local target = detect.resolve_detected_table_target({
+      ctx_type = "table",
+      tables = { { name = "order_totals", alias = "end", schema = "app" } },
+    }, "END", 3, "END", { connection = "c", database = "db" })
+    assert.is_not_nil(target)
+    assert.equals("END", target.table_name)
+    -- the keyword alias did not match, so this is the tables[1] fallback
+    assert.equals("app", target.schema)
+  end)
+end)
+
 -- The after-dot word is only the column when the cursor word ends right
 -- before a dot (cursor on the alias of `alias.column`). A comma, space or
 -- paren after the word means the cursor word IS the column; the old

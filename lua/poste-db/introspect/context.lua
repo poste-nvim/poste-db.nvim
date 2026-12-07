@@ -3,14 +3,32 @@ local util = require("poste-db.util")
 
 local M = {}
 
+-- SQL words that can sit exactly where a table name can (`CASE WHEN …`,
+-- `IF EXISTS`, `END`), so a table whose name happens to be one of them must
+-- not win on the bare-word comparison.
 local SKIP_KEYWORDS = {
   ["if"] = true, ["exists"] = true, ["else"] = true, ["then"] = true,
   ["when"] = true, ["case"] = true, ["end"] = true,
 }
 
-local function pick_table_match(parsed_tables, word_lower)
-  local matched = nil
-  local schema_matched = nil
+--- The detect entry matching the word under the cursor, and the (last) entry
+--- whose schema matches it.
+---
+--- Names arrive in their source spelling (`` `users` `` from a MySQL buffer),
+--- so both sides are compared unquoted. A keyword-shaped name or alias never
+--- matches: that is how `CASE WHEN … END` parses, and it must not be read as
+--- a table called `case` or `end`.
+---
+--- Shared by the go-to-definition (`nav/detect`) and introspection
+--- (`introspect/context`) readers. The copies had drifted: nav's had no
+--- keyword guard, so a cursor on `END`/`CASE` navigated to a table whose
+--- alias was a keyword.
+--- @param parsed_tables table[]|nil entries with name/alias/schema
+--- @param word_lower string cursor word, lowercased
+--- @return table|nil matched
+--- @return table|nil schema_matched
+function M.pick_table_match(parsed_tables, word_lower)
+  local matched, schema_matched
   for _, t in ipairs(parsed_tables or {}) do
     local tn = util.unquote_ident(t.name):lower()
     local ta = util.unquote_ident(t.alias):lower()
@@ -29,6 +47,11 @@ local function pick_table_match(parsed_tables, word_lower)
   end
   return matched, schema_matched
 end
+
+-- Resolved after the definition, so the local has a value by the time any
+-- caller runs and the in-module call sites do not have to spell the module
+-- name (or trip over the Lua forward-declaration pitfall).
+local pick_table_match = M.pick_table_match
 
 local function split_qualified_ident(token)
   local qualifier, name = token:match("^(.*)%.([^.]+)$")
@@ -215,5 +238,7 @@ function M.resolve_detected_target(parsed, cword, db, after_dot_col)
 
   return nil
 end
+
+M._test = { pick_table_match = M.pick_table_match }
 
 return M

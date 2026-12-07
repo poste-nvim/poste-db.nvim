@@ -1,33 +1,11 @@
 --- Go-to-definition --- context detection via Rust CLI, route dispatch.
 local util = require("poste-db.util")
 local lex = require("poste-db.lex")
+local introspect_context = require("poste-db.introspect.context")
 
 local M = {}
 
-local function pick_table_match(parsed_tables, word_lower)
-  local matched = nil
-  local schema_matched = nil
-  for _, t in ipairs(parsed_tables or {}) do
-    -- Names arrive in their source spelling (`` `users` `` from a MySQL
-    -- buffer); the bare cword only matches unquoted. Same strip the
-    -- introspect sibling (introspect/context.lua) applies to the same JSON.
-    local tn = util.unquote_ident(t.name):lower()
-    local ta = util.unquote_ident(t.alias):lower()
-    local ts = (t.schema or ""):lower()
-    if tn == word_lower then
-      matched = t
-      break
-    end
-    if ta == word_lower then
-      matched = t
-      break
-    end
-    if ts == word_lower then
-      schema_matched = t
-    end
-  end
-  return matched, schema_matched
-end
+local pick_table_match = introspect_context.pick_table_match
 
 --- A `navigate_to_table` target. The dotted prefix the detector reports on
 --- an entry (`schema`) is handed back AS a prefix, next to the context's own

@@ -136,6 +136,32 @@ describe("introspect context quoted names", function()
   end)
 end)
 
+describe("introspect context pick_table_match", function()
+  local pick = ctx._test.pick_table_match
+
+  it("matches a quoted name by its bare spelling", function()
+    local matched = pick({ { name = "`users`", alias = "", schema = "app" } }, "users")
+    assert.equals("`users`", matched.name)
+  end)
+
+  it("reports the last entry whose schema matches the word", function()
+    local _, schema_matched = pick({
+      { name = "a", schema = "app" },
+      { name = "b", schema = "app" },
+    }, "app")
+    assert.equals("b", schema_matched.name)
+  end)
+
+  it("ignores keyword-shaped names and aliases", function()
+    local matched, schema_matched = pick({
+      { name = "case", schema = "" },
+      { name = "orders", alias = "end", schema = "" },
+    }, "end")
+    assert.is_nil(matched)
+    assert.is_nil(schema_matched)
+  end)
+end)
+
 describe("introspect context CREATE TABLE ... LIKE", function()
   it("resolves the source table after LIKE as a DDL target", function()
     local sql = "CREATE TABLE `bak_dr3_20261120_merchant_account` LIKE `merchant_account`;"
