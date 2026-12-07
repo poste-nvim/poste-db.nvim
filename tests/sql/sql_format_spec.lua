@@ -555,6 +555,19 @@ describe("format_dataset on a response that is not shaped like one", function()
       assert.truthy(table.concat(affected, "\n"):find("Query OK", 1, true))
     end
   end)
+
+  it("does not raise on a non-string column name or type", function()
+    -- A malformed envelope (or a hand-built fixture) can carry a number or
+    -- table where a name/type belongs; `:lower()` and `displaywidth` assumed
+    -- a string and dropped the whole response.
+    for _, bad in ipairs({ 42, { nested = true }, vim.NIL, false }) do
+      local lines = sql_format.format_dataset({ body = rs({ results = { {
+        columns = { { name = bad, type = bad }, { name = "date_at", type = bad } },
+        rows = { { 1, 2 } },
+      } } }) })
+      assert.truthy(#lines >= 4)
+    end
+  end)
 end)
 
 describe("format wrap_line (translated-SQL footnote rows)", function()

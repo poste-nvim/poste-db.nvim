@@ -27,6 +27,10 @@ end
 --- `col_type` is the column the value is going into, when the caller knows it:
 --- a digit string in a text column is the characters, not a number.
 local function quote_val(val, dialect, allow_expr, col_type)
+  -- Column types reach here from decoded responses/import maps; a non-string
+  -- (JSON null -> vim.NIL, or a stray number/table) makes `(x or "")` truthy
+  -- and `:lower()` raises. Normalize once for both branches below.
+  local ct_lower = type(col_type) == "string" and col_type:lower() or ""
   if val == nil or val == vim.NIL then
     return "NULL"
   end
@@ -52,7 +56,7 @@ local function quote_val(val, dialect, allow_expr, col_type)
   if type(val) == "string" then
     local num = tonumber(val)
     if num and val:match("^%-?%d+%.?%d*$") then
-      if not types.is_numeric(types.unwrap_modifier((col_type or ""):lower())) then
+      if not types.is_numeric(types.unwrap_modifier(ct_lower)) then
         -- The column holds text, so the digits are the data. Written bare this
         -- is an integer literal, which postgres rejects for a text column and
         -- the other servers answer by storing something else.
@@ -79,7 +83,7 @@ local function quote_val(val, dialect, allow_expr, col_type)
       -- so the statement stopped matching the row it named). An unknown type
       -- keeps the rewrite: callers that carry no metadata keep the old,
       -- permissive round-trip.
-      local ct = types.unwrap_modifier((col_type or ""):lower())
+      local ct = types.unwrap_modifier(ct_lower)
       if ct == "" or ct:find("time", 1, true) or ct:find("date", 1, true) then
         val = val:gsub("^(%d%d%d%d%-%d%d%-%d%d)T(%d%d:%d%d:%d%d%.%d+)[%+%-]%d%d:%d%d$", "%1 %2")
         val = val:gsub("^(%d%d%d%d%-%d%d%-%d%d)T(%d%d:%d%d:%d%d)[%+%-]%d%d:%d%d$", "%1 %2")

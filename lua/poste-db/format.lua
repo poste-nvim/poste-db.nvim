@@ -275,9 +275,10 @@ local function normalize_type(raw)
   -- `vim.NIL` is truthy: a column whose `"type"` decoded from an explicit
   -- JSON null (ClickHouse builds `"type": m["type"]` straight off the
   -- describe row, so a row missing the key carries null) used to pass this
-  -- guard and raise on `raw:lower()` — format_dataset is called unpcall'd
-  -- from five seams, so the raise dropped the whole response.
-  if not raw or raw == vim.NIL then return "" end
+  -- guard and raise on `raw:lower()`. The same holds for any other non-string
+  -- (a number/table from a malformed envelope) — format_dataset is called
+  -- unpcall'd from five seams, so the raise dropped the whole response.
+  if type(raw) ~= "string" then return "" end
   local t = types.unwrap_modifier(raw:lower())
   local map = {
     -- PostgreSQL / generic integer
@@ -445,7 +446,9 @@ local function calc_column_widths(columns, rows, max_width, max_col_width, row_n
       -- Protect date/time columns from truncation: column name or value
       -- pattern suggests a timestamp — ensure full value fits (capped at 25).
       for i, col in ipairs(columns) do
-        local name = (col.name or ""):lower()
+        -- a name from a malformed envelope may be a number/table (not just
+        -- nil or a JSON null); `:lower()` on it raised the whole render
+        local name = (type(col.name) == "string" and col.name or ""):lower()
         if name:match("date") or name:match("time") or name:match("_at$") or name:match("timestamp") then
           local want = math.min(min_data_widths[i], 25)
           if want > widths[i] and slack > 0 then

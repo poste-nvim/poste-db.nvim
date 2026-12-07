@@ -378,6 +378,17 @@ describe("the column type decides whether digits are a number", function()
       insert("ctype", "bigint", "2084515900853196878", "postgres"))
   end)
 
+  it("treats a non-string column type as untyped instead of raising", function()
+    -- a decoded introspection response can carry a number/table where the
+    -- type belongs; `(x or ""):lower()` used to raise mid-commit. Untyped
+    -- means the older permissive reading: `is_numeric("")` is true, so the
+    -- digit string goes out bare.
+    for _, ct in ipairs({ 42, { nested = true }, vim.NIL, false }) do
+      assert.equals([[INSERT INTO "t" ("code") VALUES (42);]],
+        insert("ctype", ct, "42", "postgres"))
+    end
+  end)
+
   it("reads the type a ClickHouse modifier wraps", function()
     -- `Nullable(Int32)` is how introspection names a nullable number column,
     -- and the modifier says nothing about what the column holds: the digits are

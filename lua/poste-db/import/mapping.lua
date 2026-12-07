@@ -63,7 +63,10 @@ function M.coerce_value(str, col_type)
   -- ClickHouse spells a column's type through a modifier (`Nullable(Int32)`),
   -- which says nothing about what the column holds, and the checks below read
   -- the leading word — so take the modifier off first, once, here.
-  local ctype = types.unwrap_modifier((col_type or ""):lower())
+  -- A column type from a decoded introspection response can be a non-string
+  -- (JSON null -> vim.NIL, but also a stray number/table); `(x or "")`
+  -- keeps those truthy and `:lower()` raises mid-import.
+  local ctype = types.unwrap_modifier((type(col_type) == "string" and col_type or ""):lower())
   if takes_boolean_literal(ctype) then
     if lower == "true" then return true end
     if lower == "false" then return false end

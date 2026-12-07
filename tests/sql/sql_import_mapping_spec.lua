@@ -14,6 +14,16 @@ describe("import mapping coerce_value", function()
     assert.equals("NULLish", mapping.coerce_value("NULLish", "text"), "prefix is not NULL")
   end)
 
+  it("treats a non-string column type as untyped instead of raising", function()
+    -- col_type comes off a decoded introspection response; a number/table
+    -- there used to reach `:lower()` and abort the import mid-run. Untyped
+    -- keeps the older permissive reading (`is_numeric("")` is true), so the
+    -- digit string coerces to a number.
+    for _, ct in ipairs({ 42, { nested = true }, vim.NIL, false }) do
+      assert.equals(42, mapping.coerce_value("42", ct))
+    end
+  end)
+
   it("maps NULL/boolean spellings case-insensitively", function()
     -- CSV producers disagree on case: null (JSON tools), Null (report
     -- exports), True/False (Python csv). Only the all-lower and all-upper
