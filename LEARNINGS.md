@@ -952,3 +952,16 @@ math.huge)` clamps to int64 max, so the bar claimed `9223372036854775807/10`.
 through one finite/bounded coercion. When a hostile value breaks one render
 helper, test the whole family before calling the fix done — they were copied
 from the same source.
+
+## 51. Display width pads a line; byte count places a highlight
+
+`section_title` computed `col_end = indent + strdisplaywidth(text)` and handed
+it to `nvim_buf_set_extmark`. Padding and measuring want display cells, but
+extmark columns are BYTES: `中文` is 4 cells and 6 bytes, so the highlight
+stopped two bytes early and the last character rendered plain. `columns` had
+the same arithmetic in its title offset.
+
+**Rule**: use display width only to decide padding/truncation; when a
+highlight offset points into a built line, accumulate `#segment` as the line
+is assembled. A test should slice the line with the reported offset and
+compare the visible text, not just assert the numbers.
