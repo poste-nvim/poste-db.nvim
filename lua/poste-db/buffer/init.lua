@@ -245,6 +245,11 @@ end
 -- Tab switching
 --------------------------------------------------------------------------------
 
+-- Forward declaration: render_active_tab (below) re-applies the window options
+-- when a tab switch lands on an error tab, but the definition sits further
+-- down next to the render path that first needed it.
+local apply_dataset_win_options
+
 local function save_active_tab_state()
   local tab = D.T()
   if not tab then return end
@@ -303,14 +308,22 @@ local function render_active_tab()
 
   if not D.dataset_window or not vim.api.nvim_win_is_valid(D.dataset_window) then return end
 
+  -- An error tab renders into the error buffer, exactly as finalize_rendered_page
+  -- chose when the page was first written. Writing it into the dataset buffer
+  -- instead left the error text invisible: the window below pointed at the
+  -- dataset buffer, which still held the previous resultset.
+  local is_err = tab.meta and tab.meta.type == "error"
+  local buf = is_err and M.get_error_buffer() or D.dataset_buffer
+
   if tab.padded then
-    vim.api.nvim_set_option_value("modifiable", true, { buf = D.dataset_buffer })
-    vim.api.nvim_buf_set_lines(D.dataset_buffer, 0, -1, false, tab.padded)
-    vim.api.nvim_set_option_value("modifiable", false, { buf = D.dataset_buffer })
-    sql_highlights.apply_dataset_highlights(D.dataset_buffer, tab.padded, tab.meta)
+    vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, tab.padded)
+    vim.api.nvim_set_option_value("modifiable", false, { buf = buf })
+    sql_highlights.apply_dataset_highlights(buf, tab.padded, tab.meta)
   end
 
-  vim.api.nvim_win_set_buf(D.dataset_window, D.dataset_buffer)
+  vim.api.nvim_win_set_buf(D.dataset_window, buf)
+  apply_dataset_win_options(D.dataset_window, is_err)
 
   pcall(vim.api.nvim_win_call, D.dataset_window, function()
     vim.fn.winrestview({ leftcol = tab.leftcol or 0 })
@@ -534,7 +547,7 @@ end
 
 --- Window-local options for the dataset split; the error variant wraps long
 --- messages instead of scrolling horizontally.
-local function apply_dataset_win_options(win, is_error)
+apply_dataset_win_options = function(win, is_error)
   if is_error then
     vim.api.nvim_set_option_value("wrap", true, { win = win })
     vim.api.nvim_set_option_value("cursorline", false, { win = win })

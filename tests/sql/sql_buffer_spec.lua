@@ -88,6 +88,41 @@ describe("buffer error rendering", function()
     vim.wait(50, function() return false end)
     assert.equals("poste://error", vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(D.dataset_window)))
   end)
+
+  it("renders an error tab into the error buffer when switching to it", function()
+    -- Two tabs on one request: a resultset and an error. Tab 1 must stay a
+    -- resultset so the switch has something to come back to.
+    buffer.render_dataset({ "id", "1" }, {
+      type = "resultset",
+      row_count = 1,
+      columns = { { name = "id" } },
+      data_start_line = 1,
+    }, { layout = { rows = {}, columns = { { name = "id" } } } })
+    buffer.render_dataset({ "", "  ✗ SQL Error", "" }, { type = "error" }, {
+      tab_index = 2,
+      keep_tabs = true,
+    })
+    assert.equals("poste://error", vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(D.dataset_window)))
+
+    -- Switch back to the resultset, then forward onto the error tab. The
+    -- switch path used to write the error text into the dataset buffer and
+    -- point the window at it, so the error never became visible.
+    buffer.prev_tab()
+    assert.equals("poste://dataset", vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(D.dataset_window)))
+
+    buffer.next_tab()
+    assert.equals("poste://error", vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(D.dataset_window)))
+    -- Match on content, not indentation: normalize_rendered_page re-indents.
+    local function shows_error(buf)
+      for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+        if line:find("SQL Error", 1, true) then return true end
+      end
+      return false
+    end
+    assert.is_true(shows_error(buffer.get_error_buffer()))
+    -- The resultset buffer must not have been overwritten by the error text.
+    assert.is_false(shows_error(buffer.get_dataset_buffer()))
+  end)
 end)
 
 describe("buffer autocmd lifecycle", function()
