@@ -12,6 +12,7 @@ local const = require("poste-db.constants")
 local handlers = require("poste-db.completion.handlers")
 local compat = require("poste-db.compat")
 local core_util = require("poste-db.util")
+local notify = require("poste-db.notify")
 
 local M = {}
 
@@ -464,13 +465,13 @@ function M.toggle_legacy()
   local current = compat.opt("legacy_completion")
   if current == nil then
     compat.set("legacy_completion", true)
-    vim.notify("PosteDb completion: Legacy Lua-only mode (Rust disabled)", vim.log.levels.WARN)
+    notify.warn("PosteDb completion: Legacy Lua-only mode (Rust disabled)")
   elseif current == true then
     compat.set("legacy_completion", "rust")
-    vim.notify("PosteDb completion: Rust strict mode (no Lua fallback)", vim.log.levels.WARN)
+    notify.warn("PosteDb completion: Rust strict mode (no Lua fallback)")
   else
     compat.set("legacy_completion", nil)
-    vim.notify("PosteDb completion: Rust first, Lua never overrides (default)", vim.log.levels.INFO)
+    notify.info("PosteDb completion: Rust first, Lua never overrides (default)")
   end
 end
 

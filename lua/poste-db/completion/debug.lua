@@ -1,6 +1,7 @@
 --- SQL completion debugger.
 --- Bottom-split window showing live completion pipeline data:
 --- Rust raw JSON, context detection, tables, items, blink.cmp result.
+local notify = require("poste-db.notify")
 
 local _win = nil
 local _buf = nil
@@ -121,10 +122,10 @@ local M = {}
 function M.toggle()
   _enabled = not _enabled
   if _enabled then
-    vim.notify("SQL completion debug ON", vim.log.levels.INFO)
+    notify.info("SQL completion debug ON")
     render()
   else
-    vim.notify("SQL completion debug OFF", vim.log.levels.INFO)
+    notify.info("SQL completion debug OFF")
     close()
     _snap = nil
     if _debounce then

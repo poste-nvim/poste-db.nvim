@@ -297,7 +297,7 @@ function M.format(opts)
   local bufnr = opts.bufnr or vim.api.nvim_get_current_buf()
   local ft = vim.bo[bufnr].filetype
   if ft ~= "poste_sql" and ft ~= "poste_sqlite" then
-    vim.notify("PosteDbFormat: not a SQL buffer", vim.log.levels.WARN)
+    notify.warn("PosteDbFormat: not a SQL buffer")
     return
   end
 

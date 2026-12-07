@@ -737,7 +737,7 @@ function M.re_run()
   local lines = rerun_lines(entry)
   M.close()
   M._open_in_sql_buffer(lines)
-  vim.notify("SQL moved to a buffer — run it with <CR>", vim.log.levels.INFO)
+  notify.info("SQL moved to a buffer — run it with <CR>")
 end
 
 function M.yank_sql()
@@ -750,7 +750,7 @@ function M.yank_sql()
   end
   vim.fn.setreg('"', entry.sql)
   vim.fn.setreg("+", entry.sql)
-  vim.notify("SQL yanked", vim.log.levels.INFO)
+  notify.info("SQL yanked")
 end
 
 function M.close()

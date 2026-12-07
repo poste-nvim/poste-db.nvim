@@ -151,7 +151,7 @@ function M.setup()
       notify.warn("blink.cmp not loaded, cannot re-register")
       return
     end
-    vim.notify("SQL completion reloaded and re-registered with blink.cmp", vim.log.levels.INFO)
+    notify.info("SQL completion reloaded and re-registered with blink.cmp")
   end, { desc = "Reload SQL completion provider" })
 
   vim.api.nvim_create_user_command("PosteDbConnection", function()
@@ -161,13 +161,13 @@ function M.setup()
   vim.api.nvim_create_user_command("PosteDbFormat", function()
     local _, source_format = pcall(require, "poste-db.source_format")
     if source_format then source_format.format_buffer()
-    else vim.notify("Poste source_format module not available", vim.log.levels.ERROR) end
+    else notify.error("Poste source_format module not available") end
   end, { desc = "Format SQL buffer/selection" })
 
   vim.api.nvim_create_user_command("PosteDbFormatStatus", function()
     local _, source_format = pcall(require, "poste-db.source_format")
     if source_format then source_format.status()
-    else vim.notify("Poste source_format module not available", vim.log.levels.ERROR) end
+    else notify.error("Poste source_format module not available") end
   end, { desc = "Show formatter status" })
 
   vim.api.nvim_create_user_command("PosteDbBrowser", function()

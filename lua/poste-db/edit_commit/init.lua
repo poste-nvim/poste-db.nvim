@@ -67,7 +67,7 @@ function M.refresh_dataset(tab)
 
   local binary = state.find_poste_binary()
   if not binary then
-    vim.notify("Poste binary not found", vim.log.levels.ERROR)
+    notify.error("Poste binary not found")
     return
   end
 
@@ -233,7 +233,7 @@ function M.commit_edits()
   -- Execute via poste CLI
   local binary = state.find_poste_binary()
   if not binary then
-    vim.notify("Poste binary not found", vim.log.levels.ERROR)
+    notify.error("Poste binary not found")
     return
   end
 

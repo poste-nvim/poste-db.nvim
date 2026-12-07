@@ -763,10 +763,10 @@ function M.run_test_via_tunnel(conn)
     if done then return end
     done = true
     vim.schedule(function()
-      vim.notify(
+      notify.notify(
         ok and string.format("✓ Connection '%s' OK (via tunnel)", conn.name)
           or string.format("✗ Connection '%s' FAILED (via tunnel)", conn.name),
-        ok and vim.log.levels.INFO or vim.log.levels.ERROR, { title = const.PLUGIN_TITLE })
+        ok and vim.log.levels.INFO or vim.log.levels.ERROR)
     end)
   end
   require("poste-db.exec_run").run_async("SELECT 1", {
