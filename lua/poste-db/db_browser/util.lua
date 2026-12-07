@@ -7,12 +7,7 @@ local M = {}
 function M.get_dialect(node, root_nodes)
   if node.meta and node.meta.dialect then return node.meta.dialect end
   local conn_name = node.meta and node.meta.connection or sql_state.db_browser.connection
-  for _, root in ipairs(root_nodes or {}) do
-    if root.name == conn_name then
-      return root.meta and root.meta.dialect or "postgres"
-    end
-  end
-  return "postgres"
+  return M.connection_dialect(conn_name, root_nodes)
 end
 
 --- Dialect of the connection named `conn_name` in the current tree, falling

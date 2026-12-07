@@ -984,8 +984,12 @@ render_rows = function(layout, start, finish, row_provider, total_rows)
   return lines, meta
 end
 
---- Render a resultset response as a Unicode table (legacy: all rows).
---- Used by the old path and callers still expecting full render.
+--- Render a resultset response as one Unicode table with every row.
+---
+--- Live callers are the non-paginated fallback in sql_runner/response (the
+--- `hide_empty=false` branch: SET/USE-style statements whose result set must
+--- still get a tab) and tests that want a full render in one call. The
+--- interactive dataset path goes through plan_resultset_layout/render_page.
 --- @param data table Parsed JSON with results, columns, rows
 --- @return string[] lines
 --- @return DatasetMeta meta
