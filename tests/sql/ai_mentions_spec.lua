@@ -139,4 +139,66 @@ describe("poste-db.ai.mentions", function()
       assert.equals("- ?", mentions.table_line(vim.NIL, nil, nil))
     end)
   end)
+
+  describe("resolve", function()
+    local async = require("poste-db.db_browser.async")
+    local real_introspect
+
+    before_each(function()
+      real_introspect = async.run_introspect
+    end)
+
+    after_each(function()
+      async.run_introspect = real_introspect
+    end)
+
+    it("rejects null connection/database fields instead of formatting them", function()
+      for _, ref in ipairs({
+        { connection = vim.NIL, database = "d" },
+        { connection = "c", database = vim.NIL },
+        { connection = "", database = "d" },
+      }) do
+        local md, err = "unset", "unset"
+        assert.has_no.errors(function()
+          mentions.resolve(ref, function(m, e) md, err = m, e end)
+        end)
+        assert.is_nil(md)
+        assert.truthy(err:find("malformed", 1, true))
+      end
+    end)
+
+    it("treats a null table field as a plain connection/database mention", function()
+      local async_columns = {}
+      async.run_introspect = function(conn, kind, _s, table_name, db, cb)
+        async_columns[#async_columns + 1] = { kind = kind, table = table_name }
+        if kind == "tables" then
+          cb({ items = { { name = "users" } } })
+        else
+          cb({ items = { { name = "id", type = "int" } } })
+        end
+      end
+      local md, err
+      mentions.resolve({ connection = "c", database = "d", table = vim.NIL },
+        function(m, e) md, err = m, e end)
+      assert.is_nil(err)
+      assert.truthy(md:find("Tables (1)", 1, true), md)
+      assert.are.equal("tables", async_columns[1].kind)
+    end)
+
+    it("skips a nameless table row in a long listing", function()
+      async.run_introspect = function(_conn, kind, _s, _t, _d, cb)
+        assert.equals("tables", kind)
+        local items = { { name = vim.NIL }, { name = 42 } }
+        for i = 1, 25 do items[#items + 1] = { name = "t" .. i } end
+        cb({ items = items })
+      end
+      local md, err
+      assert.has_no.errors(function()
+        mentions.resolve({ connection = "c", database = "d" }, function(m, e) md, err = m, e end)
+      end)
+      assert.is_nil(err)
+      assert.truthy(md:find("Tables (27)", 1, true), md)
+      assert.falsy(md:find("vim%.NIL"))
+    end)
+  end)
 end)

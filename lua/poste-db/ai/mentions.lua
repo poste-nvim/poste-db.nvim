@@ -124,18 +124,21 @@ end
 --- @param cb function(md, err)
 function M.resolve(ref, cb)
   if type(ref) ~= "table" then cb(nil, "malformed connection mention") return end
-  local conn = ref.connection
-  local db = ref.database
+  -- A decoded null (vim.NIL) is truthy and would raise inside `%s`, so the
+  -- mention must carry real strings, not merely non-nil fields.
+  local conn = util.named(ref.connection)
+  local db = util.named(ref.database)
+  local table_name = util.named(ref.table)
   if not conn or not db then cb(nil, "malformed connection mention") return end
 
   -- single-table detail
-  if ref.table then
-    introspect(conn, "columns", ref.table, db, function(columns)
+  if table_name then
+    introspect(conn, "columns", table_name, db, function(columns)
       if not columns then
-        cb(nil, ("could not introspect table %s of %s/%s"):format(ref.table, conn, db))
+        cb(nil, ("could not introspect table %s of %s/%s"):format(table_name, conn, db))
         return
       end
-      local md = ("### Table `%s.%s`\nColumns:\n"):format(db, ref.table)
+      local md = ("### Table `%s.%s`\nColumns:\n"):format(db, table_name)
       for _, col in ipairs(columns) do
         local col_name = type(col) == "table" and util.named(col.name) or nil
         if col_name then
@@ -166,18 +169,28 @@ function M.resolve(ref, cb)
       -- of tables copied the growing string once per table, every chat turn.
       local parts = {}
       for _, t in ipairs(tables) do
-        parts[#parts + 1] = "- " .. t.name .. "\n"
+        local name = type(t) == "table" and util.named(t.name) or nil
+        if name then parts[#parts + 1] = "- " .. name .. "\n" end
       end
       parts[#parts + 1] = "(column details available on request — ask for a specific table)\n"
       cb(header .. table.concat(parts), nil)
       return
     end
 
-    -- fetch columns for every table in parallel (capped set)
+    -- A nameless row cannot be introspected; drop it before the parallel
+    -- fetch so `lines` stays dense and no nil table name reaches the binary.
+    local valid = {}
+    for _, t in ipairs(tables) do
+      local name = type(t) == "table" and util.named(t.name) or nil
+      if name then
+        valid[#valid + 1] = { name = name, comment = type(t) == "table" and t.comment or nil }
+      end
+    end
     local lines = {}
-    local remaining = #tables
+    local remaining = #valid
     if remaining == 0 then cb(header .. "(no tables)", nil) return end
-    for idx, t in ipairs(tables) do
+    -- fetch columns for every table in parallel (capped set)
+    for idx, t in ipairs(valid) do
       introspect(conn, "columns", t.name, db, function(columns)
         lines[idx] = M.table_line(t.name, t.comment, columns)
         remaining = remaining - 1
