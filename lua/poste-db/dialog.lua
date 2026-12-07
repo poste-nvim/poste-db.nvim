@@ -144,8 +144,17 @@ end
 ---   { line, col_start, col_end, hl_group }
 function M:update(lines, highlights)
   if not self.buf or not vim.api.nvim_buf_is_valid(self.buf) then return end
+  -- One entry point for every dialog body: a server identifier may contain a
+  -- newline (`CREATE TABLE "a\nb"`), and nvim_buf_set_lines rejects a string
+  -- with one — which aborted a whole batch drop / paste before it ran.
+  -- Flattening is one byte for one byte, so highlight offsets still apply.
+  local util = require("poste-db.util")
+  local safe = {}
+  for i, line in ipairs(lines or {}) do
+    safe[i] = util.one_line(line)
+  end
   vim.bo[self.buf].modifiable = true
-  vim.api.nvim_buf_set_lines(self.buf, 0, -1, false, lines or {})
+  vim.api.nvim_buf_set_lines(self.buf, 0, -1, false, safe)
   vim.bo[self.buf].modifiable = false
 
   vim.api.nvim_buf_clear_namespace(self.buf, ns, 0, -1)

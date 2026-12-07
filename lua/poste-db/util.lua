@@ -99,6 +99,18 @@ function M.named(v)
   return v
 end
 
+--- Display form of a possibly-untrusted name: always a string, with CR/LF
+--- flattened to spaces. An identifier may legally contain a newline
+--- (`CREATE TABLE "a\nb"`), but `nvim_buf_set_lines` and winbar reject
+--- embedded newlines, so a dialog/buffer fed one raised and the whole
+--- operation aborted. One byte in, one byte out — highlight offsets that
+--- address the original text stay valid.
+--- @param v any
+--- @return string
+function M.one_line(v)
+  return (tostring(v == nil and "?" or v):gsub("[\r\n]", " "))
+end
+
 --- True for both Lua `nil` and a decoded JSON null (`vim.NIL`), which is a
 --- truthy userdata. Every reader of a `vim.json.decode` result otherwise has
 --- to remember `x == nil or x == vim.NIL`; forgetting the second half is a

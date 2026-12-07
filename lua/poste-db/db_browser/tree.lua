@@ -32,8 +32,7 @@ end
 --- @param s string|nil
 --- @return string
 function M.display_name(s)
-  if s == nil then return "?" end
-  return (tostring(s):gsub("[\r\n]", " "))
+  return require("poste-db.util").one_line(s)
 end
 
 function M.make_connection_node(conn_info)

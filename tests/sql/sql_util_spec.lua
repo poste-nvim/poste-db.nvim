@@ -130,6 +130,21 @@ describe("util.named", function()
   end)
 end)
 
+describe("util.one_line", function()
+  it("flattens every CR/LF to a space, one byte for one", function()
+    local s = 'public."a\nb"'
+    assert.equals('public."a b"', util.one_line(s))
+    assert.equals(#s, #util.one_line(s), "byte length is preserved for highlight offsets")
+    -- CRLF is two bytes and each becomes a space, keeping the length stable.
+    assert.equals("a  b c", util.one_line("a\r\nb\rc"))
+  end)
+
+  it("always yields a string, with ? for no name", function()
+    assert.equals("?", util.one_line(nil))
+    assert.equals("42", util.one_line(42))
+  end)
+end)
+
 describe("util.affected_rows", function()
   it("passes a real count through", function()
     assert.equals(0, util.affected_rows(0))
