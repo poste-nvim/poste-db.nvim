@@ -31,6 +31,19 @@ local PREFETCH_TYPES = {
   table = true,
 }
 
+--- `" (a, b)"` suffix for an index's column list, or "". `columns` may be a
+--- decoded null (truthy vim.NIL) or carry a null element, which raised
+--- `#`/table.concat inside the fetch callback and left the node unexpanded.
+local function index_columns_suffix(columns)
+  local names = {}
+  for _, c in ipairs(util.list(columns)) do
+    local name = util.named(c) or util.named(util.result_entry(c).name)
+    if name then names[#names + 1] = name end
+  end
+  return #names > 0 and (" (" .. table.concat(names, ", ") .. ")") or ""
+end
+M._index_columns_suffix = index_columns_suffix
+
 local prefetch_timer = nil
 
 local function schedule_render()
@@ -245,9 +258,12 @@ function M.fetch_children(node, callback, search_dir, opts)
         node.children = {}
         if result and result.items then
           for _, item in ipairs(result.items) do
-            if item.name ~= "pg_catalog"
-              and item.name ~= "information_schema"
-              and item.name:sub(1, 8) ~= "pg_toast" then
+            -- `clean_nil` upstream turns a null name into nil, and nil:sub
+            -- raised inside this callback.
+            local name = util.named(item.name) or "?"
+            if name ~= "pg_catalog"
+              and name ~= "information_schema"
+              and name:sub(1, 8) ~= "pg_toast" then
               local child = tree.make_schema_node(item, conn, node.name)
               child.parent = node
               table.insert(node.children, child)
@@ -332,8 +348,8 @@ function M.fetch_children(node, callback, search_dir, opts)
         end
         for _, item in ipairs(idxs) do
           if item.unique and item.name ~= "PRIMARY" then
-            local cols_str = item.columns and #item.columns > 0 and (" (" .. table.concat(item.columns, ", ") .. ")") or ""
-            table.insert(key_items, { type = "unique", name = item.name .. cols_str })
+            local cols_str = index_columns_suffix(item.columns)
+            table.insert(key_items, { type = "unique", name = (util.named(item.name) or "?") .. cols_str })
           end
         end
         if #key_items > 0 then
@@ -409,9 +425,10 @@ function M.fetch_children(node, callback, search_dir, opts)
 
         local idx_items = {}
         for _, item in ipairs(idxs) do
-          local cols_str = item.columns and #item.columns > 0 and (" (" .. table.concat(item.columns, ", ") .. ")") or ""
+          local cols_str = index_columns_suffix(item.columns)
           local unique_str = item.unique and " UNIQUE" or ""
-          local label = item.name .. cols_str .. unique_str
+          local idx_name = util.named(item.name) or "?"
+          local label = idx_name .. cols_str .. unique_str
           table.insert(idx_items, { name = label, is_pk = item.name == "PRIMARY" })
         end
         if #idx_items > 0 then

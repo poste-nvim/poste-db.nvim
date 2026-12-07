@@ -44,6 +44,20 @@ describe("db_browser.tree node builders", function()
     assert.equals("a ?", lines[1]:sub(-3), lines[1])
     assert.truthy(lines[2]:find("auto_increment", 1, true), lines[2])
   end)
+
+  it("gives a null column name a placeholder instead of leaving nil", function()
+    -- A null name (clean_nil makes it nil) reached statusline's `s:gsub`.
+    local node = tree.make_column_node({ name = vim.NIL, type = "text" })
+    assert.equals("?", node.name)
+    assert.equals("?", node.full_name)
+  end)
+
+  it("builds an index column suffix without raising on nulls", function()
+    local async = require("poste-db.db_browser.async")
+    assert.equals("", async._index_columns_suffix(vim.NIL))
+    assert.equals(" (a, b)", async._index_columns_suffix({ "a", { name = "b" } }))
+    assert.equals(" (a)", async._index_columns_suffix({ "a", vim.NIL, 42 }))
+  end)
 end)
 
 describe("db_browser.actions.show_column_info", function()

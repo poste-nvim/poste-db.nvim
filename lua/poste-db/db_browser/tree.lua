@@ -114,8 +114,10 @@ function M.make_column_node(item)
 
   return {
     node_type = "column",
-    name = item.name,
-    full_name = item.name,
+    -- statusline/yank do string work on this name; a null column name
+    -- (clean_nil makes it nil) would raise there.
+    name = M.null_or(item.name, "?"),
+    full_name = M.null_or(item.name, "?"),
     children = {},
     expanded = false,
     loading = false,
