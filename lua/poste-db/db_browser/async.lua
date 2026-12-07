@@ -490,7 +490,11 @@ function M.load_connections(callback, search_dir)
   log.info("DB Browser load_connections: search_dir=" .. search_dir)
 
   local connections = require("poste-db.connections")
-  local config_path = util.find_file_upwards("connections.toml", search_dir)
+  -- Same discovery as the picker and the rest of the browser: the mtime
+  -- cache and the "a miss is never served stale" rule live in
+  -- find_connections_toml, so a private find_file_upwards call here would
+  -- re-walk (and re-parse) on every load instead of reusing them.
+  local config_path = connections.find_connections_toml(search_dir)
 
   vim.schedule(function()
     local nodes = {}

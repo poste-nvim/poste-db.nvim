@@ -2,7 +2,6 @@
 --- nodes straight from pairs() over the parsed toml, so the browser reshuffled
 --- every time connections.toml was rewritten (the same churn the connection
 --- picker's list_connections already fixed at its source).
-local saved_util = package.loaded["poste-db.util"]
 local saved_toml = package.loaded["poste-db.toml"]
 local saved_state = package.loaded["poste-db.state"]
 local saved_tree = package.loaded["poste-db.db_browser.tree"]
@@ -10,10 +9,6 @@ local saved_async = package.loaded["poste-db.async"]
 
 local fake_toml = {}
 
-package.loaded["poste-db.util"] = {
-  find_file_upwards = function() return "/fake/connections.toml" end,
-  named = (saved_util or require("poste-db.util")).named,
-}
 package.loaded["poste-db.toml"] = {
   parse_file = function() return fake_toml, nil end,
 }
@@ -30,6 +25,7 @@ local saved_connections = package.loaded["poste-db.connections"]
 local fake_env = {}
 package.loaded["poste-db.connections"] = {
   get_env_vars = function() return fake_env end,
+  find_connections_toml = function() return "/fake/connections.toml" end,
   apply_env = function(conn, vars)
     local out = {}
     for key, value in pairs(conn) do
@@ -136,9 +132,8 @@ describe("db_browser load_connections", function()
 end)
 
 -- Restored at file scope, not after_each: load_connections re-resolves its
--- lazy requires (util/toml) through package.loaded on every call, so a
+-- lazy requires (connections/toml) through package.loaded on every call, so a
 -- mid-file restore would silently hand the later tests the real modules.
-package.loaded["poste-db.util"] = saved_util
 package.loaded["poste-db.toml"] = saved_toml
 package.loaded["poste-db.state"] = saved_state
 package.loaded["poste-db.db_browser.tree"] = saved_tree
