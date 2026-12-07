@@ -170,6 +170,22 @@ describe("poste-db.ai integration", function()
     assert.is_boolean(ai.available())
   end)
 
+  it("treats a poste-ai without the context API as unavailable", function()
+    -- An older poste-ai is require-able but lacks register_context/
+    -- set_active_context/chat; :PosteDbChat used to raise through register().
+    local saved = package.loaded["poste-ai"]
+    package.loaded["poste-ai"] = { chat = function() end }
+    local ok_avail, avail = pcall(ai.available)
+    assert.is_true(ok_avail)
+    assert.is_false(avail)
+    local ok_reg, reg = pcall(ai.register)
+    assert.is_true(ok_reg)
+    assert.is_false(reg)
+    local ok_chat = pcall(ai.open_chat)
+    assert.is_true(ok_chat)
+    package.loaded["poste-ai"] = saved
+  end)
+
   it("exposes the PosteDbChat command and the visual ask keymap", function()
     -- plenary specs run in a child process without the parent's setup() call
     require("poste-db.commands").setup()

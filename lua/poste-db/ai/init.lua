@@ -5,21 +5,32 @@
 local notify = require("poste-db.notify")
 local M = {}
 
---- True when poste-ai.nvim is on the runtimepath.
+--- The poste-ai module when it exposes the context API this plugin binds to,
+--- nil otherwise. An older poste-ai (or a stub without the registry) has a
+--- `require`-able module but no `register_context`/`set_active_context`/
+--- `chat`; calling into that half-raised through :PosteDbChat instead of
+--- silently skipping, which is the documented optional-dependency contract.
+--- @return table|nil
+local function available_module()
+  local ok, poste_ai = pcall(require, "poste-ai")
+  if not ok or type(poste_ai) ~= "table" then return nil end
+  for _, fn in ipairs({ "register_context", "set_active_context", "chat" }) do
+    if type(poste_ai[fn]) ~= "function" then return nil end
+  end
+  return poste_ai
+end
+
+--- True when a compatible poste-ai.nvim is on the runtimepath.
 function M.available()
-  -- Explicit return instead of `pcall(...) and true or false`: the `and/or`
-  -- idiom is not a ternary in Lua (see AGENTS.md), and the explicit form
-  -- makes the boolean intent unambiguous.
-  if pcall(require, "poste-ai") then return true end
-  return false
+  return available_module() ~= nil
 end
 
 --- Register (or refresh) the "db" context. Returns false when poste-ai is
 --- not installed; callers decide whether that is worth telling the user.
 --- @return boolean
 function M.register()
-  local ok, poste_ai = pcall(require, "poste-ai")
-  if not ok then return false end
+  local poste_ai = available_module()
+  if not poste_ai then return false end
   poste_ai.register_context("db", {
     system_prompt = function(scope)
       return require("poste-db.ai.system_prompt").build(scope)
@@ -67,15 +78,16 @@ end
 
 local function ensure_available()
   if M.available() then return true end
-  notify.warn("PosteDb AI chat needs poste-ai.nvim (poste-nvim/poste-ai.nvim) installed.")
+  notify.warn("PosteDb AI chat needs a current poste-ai.nvim (poste-nvim/poste-ai.nvim) on the runtimepath.")
   return false
 end
 
 --- Open the AI chat with the db context active.
 function M.open_chat()
   if not ensure_available() then return end
-  M.register()
-  local poste_ai = require("poste-ai")
+  if not M.register() then return end
+  local poste_ai = available_module()
+  if not poste_ai then return end
   poste_ai.set_active_context("db")
   poste_ai.chat("db")
 end
