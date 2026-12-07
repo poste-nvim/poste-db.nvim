@@ -153,19 +153,22 @@ end
 function M.ask_resultset()
   if not ensure_available() then return end
   local data = require("poste-db.state").last_dataset
-  if not data or data.type ~= "resultset" or not data.results or #data.results == 0 then
+  local util = require("poste-db.util")
+  local results = util.list(data and data.results)
+  if not data or data.type ~= "resultset" or #results == 0 then
     notify.info("no resultset to ask about")
     return
   end
-  local res = data.results[1]
+  local res = util.result_entry(results[1])
+  local raw_columns = util.list(res.columns)
+  local raw_rows = util.list(res.rows)
   local cols = {}
-  for _, c in ipairs(res.columns or {}) do
+  for _, c in ipairs(raw_columns) do
     -- `c.name or "?"` kept a JSON null (vim.NIL is truthy): table.concat
     -- then raised "invalid value (userdata)" and pressing `a` threw
-    cols[#cols + 1] = require("poste-db.util").named(c.name) or "?"
+    cols[#cols + 1] = (type(c) == "table" and util.named(c.name)) or "?"
   end
-  local rows = res.rows or {}
-  if #cols == 0 or #rows == 0 then
+  if #cols == 0 or #raw_rows == 0 then
     notify.info("the result set is empty")
     return
   end
@@ -177,33 +180,37 @@ function M.ask_resultset()
   local seps = {}
   for _ in ipairs(cols) do seps[#seps + 1] = "---" end
   out[#out + 1] = row_line(seps)
-  for i = 1, math.min(#rows, MAX_ROWS) do
+  for i = 1, math.min(#raw_rows, MAX_ROWS) do
     local cells = {}
+    local row = util.result_entry(raw_rows[i])
     for j = 1, #cols do
       -- The renderer's own cell rule: a NULL spelled `vim.NIL` and a JSONB
       -- cell spelled `table: 0x…` are the two shapes tostring gets wrong.
-      local s = (fmt.cell_to_string(rows[i][j], res.columns and res.columns[j])):gsub("[|\n]", " ")
+      local col = type(raw_columns[j]) == "table" and raw_columns[j] or nil
+      local s = (fmt.cell_to_string(row[j], col)):gsub("[|\n]", " ")
       if #s > 60 then
         -- char-safe cut at the byte budget: a plain sub split multibyte cell
         -- values (CJK schemas are first-class) and sent invalid UTF-8
-        s = require("poste-db.util").utf8_safe_cut(s, 57) .. "..."
+        s = util.utf8_safe_cut(s, 57) .. "..."
       end
       cells[#cells + 1] = s
     end
     out[#out + 1] = row_line(cells)
   end
-  if #rows > MAX_ROWS then
-    out[#out + 1] = ("(%d of %d rows shown)"):format(MAX_ROWS, #rows)
+  if #raw_rows > MAX_ROWS then
+    out[#out + 1] = ("(%d of %d rows shown)"):format(MAX_ROWS, #raw_rows)
   end
 
   local text = "Help me interpret this result set:\n\n" .. table.concat(out, "\n")
-  local sql = res.original_sql or res.translated_sql
-  if not sql or sql == "" then
+  -- `or` would keep a decoded null (vim.NIL is truthy) and the later `..`
+  -- would raise; accept only a non-empty string at both hops.
+  local sql = util.named(res.original_sql) or util.named(res.translated_sql)
+  if not sql then
     local ok_nav, nav_state = pcall(require, "poste-db.buffer.nav_state")
     local tab = ok_nav and nav_state.get_resultset_data_tab() or nil
-    sql = tab and tab.original_sql or nil
+    sql = tab and util.named(tab.original_sql) or nil
   end
-  if sql and sql ~= "" then
+  if sql then
     text = text .. "\n\nThe query was:\n```sql\n" .. sql .. "\n```"
   end
   M.open_chat()

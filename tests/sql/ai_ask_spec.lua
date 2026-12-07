@@ -228,4 +228,39 @@ describe("ai ask_resultset cell rendering", function()
     assert.falsy(text:find("table: 0x"))
     require("poste-ai.chat.window").close()
   end)
+
+  -- The dataset store already normalizes what it renders, but last_dataset is
+  -- long-lived state and other producers/older versions can leave an explicit
+  -- JSON null where a list belongs. `#vim.NIL` raised before the AI saw the
+  -- question at all.
+  it("survives a null results list, result, columns, row and query text", function()
+    if not ai.available() then
+      pending("poste-ai.nvim not on rtp")
+      return
+    end
+    for _, dataset in ipairs({
+      { type = "resultset", results = vim.NIL },
+      { type = "resultset", results = { vim.NIL } },
+      { type = "resultset", results = { { columns = vim.NIL, rows = vim.NIL } } },
+      { type = "resultset", results = { {
+        columns = { vim.NIL, { name = "id" } },
+        rows = { vim.NIL, { vim.NIL, 1 } },
+        original_sql = vim.NIL,
+      } } },
+    }) do
+      state_sql.last_dataset = dataset
+      assert.has_no.errors(function() ai.ask_resultset() end)
+      require("poste-ai.chat.window").close()
+    end
+
+    state_sql.last_dataset = { type = "resultset", results = { {
+      columns = { { name = "id" } },
+      rows = { { 1 } },
+      original_sql = vim.NIL,
+    } } }
+    ai.ask_resultset()
+    local text = require("poste-ai.chat.window").input_text()
+    assert.truthy(text:find("Help me interpret", 1, true))
+    assert.falsy(text:find("vim%.NIL"))
+  end)
 end)
