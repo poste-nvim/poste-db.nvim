@@ -111,6 +111,26 @@ describe("sql_log", function()
   end)
 
   describe("wrap_callbacks", function()
+    it("journals a null or non-table result element without raising", function()
+      -- `results: [null]` / `[42]` and an `[null]` error value are malformed
+      -- envelopes the binary should never send, but the journal writer runs
+      -- unpcall'd: indexing or tostring-ing them lost the whole entry.
+      local path = vim.fn.tempname() .. ".jsonl"
+      sql_log.set_log_path(path)
+      local base = { source = "exec", sql = "SELECT 1" }
+      assert.has_no.errors(function()
+        sql_log.result(base, { has_error = true, results = { vim.NIL, 42 } }, 5)
+      end)
+      local decoded = vim.json.decode(vim.fn.readfile(path)[1])
+      assert.equals("error", decoded.status)
+      assert.is_string(decoded.error)
+
+      local base2 = { source = "exec", sql = "SELECT 2" }
+      sql_log.result(base2, { has_error = true, results = { { error = 7 } } }, 5)
+      local decoded2 = vim.json.decode(vim.fn.readfile(path)[2])
+      assert.equals("7", decoded2.error)
+    end)
+
     it("journals an entry even when the response latency is not finite", function()
       -- A corrupt `latency_ms: 1e999` decodes to math.huge; format_entry's
       -- encode then raised and record() swallowed it, so the run left no

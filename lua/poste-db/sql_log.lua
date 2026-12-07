@@ -181,8 +181,13 @@ function M.result(base, resp, elapsed_ms)
   local status, first_err = "success", nil
   if resp and resp.has_error then
     status = "error"
-    for _, r in ipairs(util.list(resp.results)) do
-      if r.error and r.error ~= "" then first_err = tostring(r.error) break end
+    for _, raw in ipairs(util.list(resp.results)) do
+      -- `[null]` / `[42]` entries reach this loop from a malformed envelope;
+      -- indexing one would raise here and lose the journal line entirely.
+      -- error_text also turns a non-string report into readable text instead
+      -- of the `vim.NIL` spelling tostring produced.
+      local detail = verdict.error_text(util.result_entry(raw).error)
+      if detail then first_err = detail break end
     end
     -- Same sentence the panel and the AI action show for this shape: the
     -- journal used to carry a third, drifting wording of its own.
