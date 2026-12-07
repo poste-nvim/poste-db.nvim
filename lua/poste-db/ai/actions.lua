@@ -26,24 +26,39 @@ local READONLY_KINDS = {
 --- confirmation — the safe direction.
 local WRITE_WORDS = { "insert", "update", "delete", "merge", "replace" }
 
+--- Whole-word `word` test. Lua's `%w` excludes `_`, so a column named
+--- `last_update` must not read as containing the write word `update`.
+--- @param lowered string
+--- @param word string
+--- @return boolean
+local function has_word(lowered, word)
+  return lowered:find("%f[%w_]" .. word .. "%f[^%w_]") ~= nil
+end
+
 --- @param stmt string one statement, with literals/comments already blanked
 --- @return boolean
 local function statement_is_readonly(stmt)
   local lowered = stmt:lower()
   local kind = lowered:match("^%s*(%a+)")
   if not kind then return false end
+  -- `SELECT … INTO new_table` (postgres/MySQL OUTFILE) and the data-modifying
+  -- CTE form both CREATE state while opening with a read keyword. Literals
+  -- are already blanked, so a quoted "into" cannot trip this.
+  if has_word(lowered, "into") then return false end
   if kind == "with" then
     for _, w in ipairs(WRITE_WORDS) do
-      -- %f[%w_]…%f[^%w_] = whole-word match; note Lua's %w excludes `_`,
-      -- and identifiers like `last_update` must not read as containing
-      -- the write word `update`
-      if lowered:find("%f[%w_]" .. w .. "%f[^%w_]") then return false end
+      if has_word(lowered, w) then return false end
     end
     return true
   end
   if kind == "explain" then
     -- EXPLAIN ANALYZE runs the statement it explains
-    return not lowered:find("%f[%w_]analyze%f[^%w_]")
+    return not has_word(lowered, "analyze")
+  end
+  if kind == "pragma" then
+    -- A bare `PRAGMA journal_mode` reads; `PRAGMA journal_mode = DELETE`
+    -- writes.
+    return not lowered:find("=", 1, true)
   end
   return READONLY_KINDS[kind] == true
 end

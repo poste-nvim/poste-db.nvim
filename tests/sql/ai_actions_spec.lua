@@ -94,6 +94,19 @@ describe("poste-db.ai.actions", function()
         "WITH t AS (SELECT last_update FROM u) SELECT * FROM t"))
     end)
 
+    it("flags writes that open with a read keyword", function()
+      -- `SELECT … INTO` and an assigning PRAGMA are writes behind a keyword
+      -- the gate used to trust; both ran without confirmation.
+      assert.is_false(actions._test.is_readonly(
+        "SELECT * INTO backup_users FROM users"))
+      assert.is_false(actions._test.is_readonly(
+        "WITH x AS (SELECT 1) SELECT * INTO t FROM x"))
+      assert.is_false(actions._test.is_readonly("PRAGMA journal_mode = DELETE"))
+      assert.is_false(actions._test.is_readonly("PRAGMA user_version = 1"))
+      -- a bare PRAGMA still reads
+      assert.is_true(actions._test.is_readonly("PRAGMA table_info(users)"))
+    end)
+
     it("skips leading comment/directive lines before the keyword", function()
       -- the append_header directives and copied-back blocks must not force a
       -- confirm on every read-only block
