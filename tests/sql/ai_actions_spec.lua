@@ -497,6 +497,27 @@ describe("poste-db.ai.actions", function()
       state_sql.last_error = nil
     end)
 
+    it("scans a null or non-table results list without raising", function()
+      package.loaded["poste-db.executor"] = {
+        execute = function(opts)
+          opts.on_response({
+            has_error = true,
+            results = { vim.NIL, 42 },
+            body = vim.json.encode({ results = { { error = "boom" } } }),
+          })
+        end,
+      }
+      local err, note
+      assert.has_no.errors(function()
+        actions.execute_sql("SELECT 1", {
+          { type = "context", context = "db", data = { connection = "my-blog", database = "blog" } },
+        }, function(e, n) err, note = e, n end)
+        vim.wait(500, function() return err ~= nil or note ~= nil end)
+      end)
+      assert.is_nil(note)
+      assert.truthy(err)
+    end)
+
     it("surfaces SQL errors to the chat callback", function()
       package.loaded["poste-db.executor"] = {
         execute = function(opts)

@@ -215,16 +215,16 @@ function M.execute_sql(sql, refs, cb)
       -- view's ask-AI action
       local in_band = nil
       if parsed and parsed.has_error then
-        local results = parsed.results
-        if not results and type(parsed.body) == "string" then
+        local results = util.list(parsed.results)
+        if #results == 0 and type(parsed.body) == "string" then
           local decoded = util.decode_dataset_body(parsed)
-          results = decoded and decoded.results or nil
+          results = util.list(decoded and decoded.results)
         end
-        for _, r in ipairs(results or {}) do
-          if r.error and r.error ~= "" then
-            in_band = type(r.error) == "string" and r.error or vim.inspect(r.error)
-            break
-          end
+        for _, raw in ipairs(results) do
+          -- A null element must not be indexed; error_text keeps a non-string
+          -- report readable instead of re-deriving that rule here.
+          local detail = verdict.error_text(util.result_entry(raw).error)
+          if detail then in_band = detail break end
         end
         -- The flag is the failure; the text is only its explanation. Missing
         -- text must not downgrade the outcome back to a success line — this
