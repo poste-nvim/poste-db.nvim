@@ -14,6 +14,19 @@ local compat = require("poste-db.compat")
 
 local M = {}
 
+--- Lowercase a configured dialect, or nil when it is not a name. The global
+--- option and a hand-built connection config are user data: a number or table
+--- there used to reach `:lower()` and raise on every redraw that resolves the
+--- buffer's dialect.
+--- @param value any
+--- @return string|nil
+local function dialect_name(value)
+  if type(value) ~= "string" then return nil end
+  local trimmed = vim.trim(value)
+  if trimmed == "" then return nil end
+  return trimmed:lower()
+end
+
 --- @param buf number buffer handle
 --- @return string|nil dialect lowercase, nil when nothing resolves
 function M.dialect_for_buf(buf)
@@ -32,16 +45,13 @@ function M.dialect_for_buf(buf)
   end
   if conn then
     local cfg = connections.get_connection_config(conn)
-    if cfg and cfg.dialect and cfg.dialect ~= "" then
-      return cfg.dialect:lower()
-    end
+    local configured = cfg and dialect_name(cfg.dialect)
+    if configured then return configured end
   end
 
   -- Global dialect option
-  local global_dialect = compat.opt("dialect")
-  if global_dialect and global_dialect ~= "" then
-    return global_dialect:lower()
-  end
+  local global_dialect = dialect_name(compat.opt("dialect"))
+  if global_dialect then return global_dialect end
 
   -- Filetype
   if vim.bo[buf].filetype == "poste_sqlite" then

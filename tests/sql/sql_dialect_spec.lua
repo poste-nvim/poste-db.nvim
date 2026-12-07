@@ -90,4 +90,21 @@ describe("dialect resolution chain", function()
     assert.is_nil(dialect.dialect_for_buf(plain))
     vim.api.nvim_buf_delete(plain, { force = true })
   end)
+
+  it("ignores a global option or config dialect that is not a name", function()
+    -- g:poste_db_dialect and a hand-built connection config are user data;
+    -- `value:lower()` raised on a number/table on every redraw.
+    local buf_ = new_buf()
+    vim.api.nvim_buf_set_lines(buf_, 0, -1, false, { "select 1" })
+    local dialect = fresh_dialect(
+      { resolve_context = function() return { connection = "pg" } end },
+      { get_connection_config = function() return { dialect = 42 } end })
+    vim.g.poste_db_dialect = 42
+    assert.is_nil(dialect.dialect_for_buf(buf_))
+
+    local trimmed = fresh_dialect(
+      { resolve_context = function() return { connection = "pg" } end },
+      { get_connection_config = function() return { dialect = " MySQL " } end })
+    assert.equals("mysql", trimmed.dialect_for_buf(buf_))
+  end)
 end)
