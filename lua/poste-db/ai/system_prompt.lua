@@ -24,7 +24,7 @@ local KNOWLEDGE = [[You are running inside poste-db.nvim, a SQL execution plugin
 ## Useful commands
 - `<CR>` in a poste_sql buffer (normal or visual): execute statement(s) under the cursor.
 - `:PosteDbBrowser` — open/close the db browser.
-- `:PosteDbExport [format] [destination] [path]` — export the last resultset; formats csv / tsv / json / markdown / sql (INSERT statements); destination is a file path or `clipboard`.
+- `:PosteDbExport [format] [destination] [path]` — export the last resultset; formats csv / tsv / json / md / sql (INSERT statements); destination is a file path or `clipboard`.
 - `:PosteDbRunFile <file>` — execute a whole SQL file.
 - `:PosteDbFormat` — format the SQL buffer (sqlfluff / sqlfmt / pg_format if installed).
 - `:PosteDbInfo`, `:PosteDbLog` — diagnostics.
