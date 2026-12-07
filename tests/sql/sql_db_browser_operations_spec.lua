@@ -41,7 +41,7 @@ describe("db_browser operations get_columns_from_node", function()
     assert.is_nil(t.get_columns_from_node(table_node({ children = { { node_type = "index", name = "ix" } } })))
   end)
 
-  it("extracts column name/type/pk/nullable", function()
+  it("extracts column name/type/pk/nullable plus the import fields", function()
     local cols = t.get_columns_from_node(table_node({
       children = {
         { node_type = "column", name = "id",   meta = { col_type = "INT4", is_pk = true,  nullable = false } },
@@ -51,15 +51,29 @@ describe("db_browser operations get_columns_from_node", function()
       },
     }))
     assert.same({
-      { name = "id",   col_type = "INT4", is_pk = true,  nullable = false },
-      { name = "bio",  col_type = "TEXT", is_pk = false, nullable = true },
-      { name = "flag", col_type = "BOOL", is_pk = false, nullable = false },
+      { name = "id",   col_type = "INT4", is_pk = true,  nullable = false, extra = "" },
+      { name = "bio",  col_type = "TEXT", is_pk = false, nullable = true,  extra = "" },
+      { name = "flag", col_type = "BOOL", is_pk = false, nullable = false, extra = "" },
     }, cols)
   end)
 
-  it("defaults col_type to TEXT, is_pk to false and nullable to true when meta is empty", function()
+  it("defaults col_type to TEXT, is_pk to false, nullable to true and extra to '' when meta is empty", function()
     local cols = t.get_columns_from_node(table_node({ children = { { node_type = "column", name = "c", meta = {} } } }))
-    assert.same({ { name = "c", col_type = "TEXT", is_pk = false, nullable = true } }, cols)
+    assert.same({ { name = "c", col_type = "TEXT", is_pk = false, nullable = true, extra = "" } }, cols)
+  end)
+
+  it("carries default and extra through for the import mapping", function()
+    -- import/mapping reads `extra` for auto-increment detection and
+    -- import/preview reads `default`; both used to come from a second copy
+    -- of this walk that lived in import.lua.
+    local cols = t.get_columns_from_node(table_node({
+      children = {
+        { node_type = "column", name = "id", meta = { col_type = "INT4", is_pk = true, extra = "auto_increment" } },
+        { node_type = "column", name = "ts", meta = { col_type = "TIMESTAMP", default = "now()" } },
+      },
+    }))
+    assert.equals("auto_increment", cols[1].extra)
+    assert.equals("now()", cols[2].default)
   end)
 end)
 

@@ -10,24 +10,9 @@ local const = require("poste-db.constants")
 
 local M = {}
 
-local function get_columns_from_node(table_node)
-  if not table_node.children or #table_node.children == 0 then return nil end
-  local cols = {}
-  for _, child in ipairs(table_node.children) do
-    if child.node_type == "column" then
-      table.insert(cols, {
-        name = child.name,
-        col_type = child.meta and child.meta.col_type or "TEXT",
-        is_pk = child.meta and child.meta.is_pk or false,
-        nullable = child.meta and child.meta.nullable ~= false,
-        default = child.meta and child.meta.default or nil,
-        extra = child.meta and child.meta.extra or "",
-      })
-    end
-  end
-  if #cols == 0 then return nil end
-  return cols
-end
+-- One walk over an expanded table node's column children; the browser's own
+-- callers read the same shape through ops_sql.
+local get_columns_from_node = require("poste-db.db_browser.ops_sql").get_columns_from_node
 
 --- The directory the connection's env.json / .env are searched from: the
 --- source buffer's own directory when there is one, cwd otherwise.

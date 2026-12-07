@@ -259,6 +259,9 @@ function M.build_alter_column_sql(table_node, node, values, dialect)
 end
 
 --- Get column names/types from a table node (must be expanded).
+--- `default`/`extra` are read by the import mapping and preview (auto-increment
+--- detection, "required with no default" warnings), which used to carry a
+--- second copy of this walk that added them.
 function M.get_columns_from_node(table_node)
   if not table_node.children or #table_node.children == 0 then return nil end
   local cols = {}
@@ -269,6 +272,8 @@ function M.get_columns_from_node(table_node)
         col_type = child.meta and child.meta.col_type or "TEXT",
         is_pk = child.meta and child.meta.is_pk or false,
         nullable = child.meta and child.meta.nullable ~= false,
+        default = child.meta and child.meta.default or nil,
+        extra = child.meta and child.meta.extra or "",
       })
     end
   end
