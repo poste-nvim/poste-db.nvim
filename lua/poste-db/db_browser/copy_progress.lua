@@ -342,6 +342,12 @@ function M.show_paste_progress(source, target, jobs, on_close)
 
     if completed + failed == total and failed > 0 then
       vim.defer_fn(function()
+        -- The dialog can be gone by the time this fires: `c` cancels the copy
+        -- and plain `q` closes without cancelling, while the last in-flight
+        -- job still calls advance() and schedules this. Without the guard the
+        -- summary popped up over whatever buffer the user had moved to. The
+        -- spinner timer above guards the same way.
+        if cancelled or not dlg.buf or not vim.api.nvim_buf_is_valid(dlg.buf) then return end
         M.show_summary_dialog(completed, failed, errors)
       end, 500)
     end
