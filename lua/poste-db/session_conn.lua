@@ -233,9 +233,16 @@ local function build_response(event, session)
   -- rejected statement is never a resultset, even when it carries neither an
   -- affected count nor columns: typed as a query it reached the dataset panel
   -- as "(no results)" instead of the `ERROR: …` line.
+  --
+  -- Read the echoed statement through util.named ONCE: `event.sql` can be JSON
+  -- null (the truthy vim.NIL), and the old `event.sql or ""` kept it, so
+  -- `verdict.is_query_sql` concatenated a userdata after the pending entry was
+  -- already cleared — the request's callbacks never fired and the spinner
+  -- hung forever.
+  local event_sql = util.named(event.sql)
   local is_query = not has_err
     and (verdict.carries_resultset(results[1])
-      or ((event.sql or "") ~= "" and verdict.is_query_sql(event.sql)))
+      or (event_sql ~= nil and verdict.is_query_sql(event_sql)))
   if has_err then
     -- The session names its failures, so the fallback is a real string rather
     -- than an empty one: `event.error` can still be JSON null (`vim.NIL`, truthy
@@ -248,7 +255,6 @@ local function build_response(event, session)
   end
   -- Same wire shape as exec_run: the echoed statement reaches statusline
   -- renderers, so only a non-empty string is a statement text.
-  local event_sql = util.named(event.sql)
   if event_sql then results[1].sql = event_sql end
 
   local body_obj = {

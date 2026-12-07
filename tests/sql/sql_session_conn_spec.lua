@@ -618,6 +618,18 @@ describe("session_conn on_session_stdout line assembly", function()
     assert.is_not_nil(got)
   end)
 
+  it("a result with a null sql field still delivers its callback", function()
+    -- `event.sql or ""` kept the truthy vim.NIL and verdict.is_query_sql
+    -- raised after the pending entry was already cleared: no response, no
+    -- error, spinner hung forever.
+    local s = mk_session()
+    local got
+    s.pending[7] = { on_response = function(resp) got = resp end }
+    feed(s, { vim.json.encode({ type = "result", seq = 7, status = "ok", sql = vim.NIL }), "" })
+    assert.is_not_nil(got)
+    assert.is_nil(s.pending[7])
+  end)
+
   it("newline-delimited junk lines stay ignored and results still flow", function()
     local s = mk_session()
     local got
