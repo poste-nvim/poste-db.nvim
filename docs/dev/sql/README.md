@@ -54,7 +54,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `tunnel.lua` | SSH tunnel for connections.toml `tunnel` sections (URL only ever sees the local forward end) |
 | `executor.lua` | Chooses session vs exec path per connection/operation |
 | `diagnostics.lua` | Tree-sitter syntax diagnostics (ERROR nodes → vim.diagnostic), debounced on change/write; fans out to semantic checks |
-| `session_conn.lua` | Long-lived `poste session` pool (temp tables, `USE`, session vars persist across `<CR>`); keyed by conn_url, shared across buffers |
+| `session_conn.lua` | Long-lived `poste session` pool (temp tables, `USE`, session vars persist across `<CR>`); keyed by conn_url + selected database, shared across buffers |
 | `exec_run.lua` / `file_exec.lua` | One-shot `poste exec-file` runs (editor/file entry) with NDJSON event parsing |
 | `ndjson.lua` | The jobstart stdout line framer both wire readers share (holds byte fragments, never decodes partial JSON) |
 | `sql_runner.lua` | Resultset request path used by the dataset R-refresh flows |

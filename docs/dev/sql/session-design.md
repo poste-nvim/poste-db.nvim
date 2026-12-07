@@ -14,33 +14,37 @@ SELECT @a;    → exec-file(process 2) → connection 2 → @a does not exist
 ## Design
 
 The Rust side gains a `poste session` subcommand — a long-lived process that
-holds one connection open. Lua keeps a session pool keyed by `connection_url`
-and reuses a session per connection on `<CR>`.
+holds one connection open. Lua keeps a session pool keyed by
+`connection_url` + selected database, and reuses a session per pair on
+`<CR>`: a session holds per-database state (`USE`, temp tables, the current
+database), so the same URL under a different `-- @database` needs its own
+process.
 
 ### Session pool
 
 ```
 session_conn.pool = {
-  ["mysql://user@host:3306/db"] = {
+  -- key = conn_url .. "\0" .. (database or "")
+  ["mysql://user@host:3306/db\0"] = {
     job_id = 123,
     conn_url = "mysql://user@host:3306/db",
     bufs = { [bufnr_a] = true, [bufnr_b] = true },
     start_time = 1234567,
     idle_timer = nil,
   },
-  ["postgres://user@host:5432/db"] = { ... },
+  ["postgres://user@host:5432/db\0app"] = { ... },
 }
 ```
 
-The key is the `connection_url` (the full URL Lua resolves); `<CR>` looks the
-session up by it.
+The key is the resolved `connection_url` plus the selected database (empty
+for "the URL's own database"); `<CR>` looks the session up by that pair.
 
 ### Lookup flow
 
 ```
 on <CR>
   → resolve -- @connection name → resolve_connection_url(name) → conn_url
-  → pool[conn_url] exists?
+  → pool[conn_url .. "\0" .. database] exists?
     → yes: reuse the session, send the SQL on stdin
     → no: jobstart("poste session --connection <url>"), add to the pool
 ```
@@ -115,11 +119,14 @@ session::execute()
 ```lua
 local M = {}
 
--- Start a session (returns the pooled one when it already exists)
-M.start(conn_url, opts) → session
+-- Get or start the (conn_url, database) session; nil on a failed start.
+-- `start` itself is private — callers go through get/execute, which also
+-- register the buffer as a user of the session.
+M.get(conn_url, bufnr, database) → session|nil
 
--- Send SQL to the session; the result arrives via callback (async)
-M.execute(session, sql, callbacks)
+-- Send SQL to the session; starts one when none is pooled. The result
+-- arrives via callbacks (async).
+M.execute(conn_url, sql, callbacks, bufnr, database, statements) → status
 
 -- Stop one session
 M.stop(conn_url)
@@ -135,10 +142,12 @@ M.cleanup_buf(bufnr)
 
 In `run_sql_request()`, after the context resolves to a conn_url:
 
-1. Check `session_conn.pool[conn_url]`
-2. Hit → `session_conn.execute(session, sql, callbacks)` (send on stdin)
-3. Miss → `session_conn.start(conn_url)` → fall back to `exec_run.run_async`
-   (or wait for the session to be ready and then send)
+1. `session_conn.execute(conn_url, sql, callbacks, bufnr, database)` — it
+   looks up the `(conn_url, database)` pair, starting a session on a miss
+2. `"dispatched"` → the request is on the wire; `"start_failed"` → fall back
+   to `exec_run.run_async`; `"not_running"` only reports (an earlier
+   statement of a sequence may already have run, so re-running would
+   duplicate it)
 
 `exec_run.run_async` stays unchanged as the fallback when a session is not
 available.
