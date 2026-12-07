@@ -53,13 +53,13 @@ local function fmt_elapsed()
 end
 
 local function fmt_sql(sql, max_len)
-  local s = sql:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  local s = util.collapse_ws(sql)
   max_len = max_len or 50
   return util.ellipsize(s, max_len)
 end
 
 local function classify_stmt(sql)
-  local s = sql:gsub("%s+", " "):gsub("^%s+", ""):upper()
+  local s = util.collapse_ws(sql):upper()
   if s:find("^CREATE") then return "create" end
   if s:find("^ALTER") then return "alter" end
   if s:find("^DROP") then return "drop" end

@@ -1,4 +1,5 @@
 local types = require("poste-db.types")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -50,7 +51,7 @@ end
 
 function M.coerce_value(str, col_type)
   if str == nil or str == vim.NIL then return vim.NIL end
-  local s = tostring(str):gsub("^%s+", ""):gsub("%s+$", "")
+  local s = util.trim(tostring(str))
 
   if s == "" then return nil end
 

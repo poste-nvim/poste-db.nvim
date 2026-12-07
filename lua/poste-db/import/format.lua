@@ -1,4 +1,5 @@
 local const = require("poste-db.constants")
+local util = require("poste-db.util")
 local M = {}
 
 -- A leading BOM (U+FEFF) sits on the file's first byte; strip it before any
@@ -120,7 +121,7 @@ function M.parse_csv(text)
     end
     table.insert(row, table.concat(val_chars))
 
-    local trimmed_first = (row[1] or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local trimmed_first = util.trim(row[1])
     if #row > 1 or trimmed_first ~= "" then
       table.insert(parsed_rows, row)
     end
@@ -226,7 +227,7 @@ function M.detect_format(content, filepath)
     if ext == "json" then return "json" end
   end
 
-  local trimmed = content:gsub("^%s+", ""):gsub("%s+$", "")
+  local trimmed = util.trim(content)
   if trimmed:sub(1, 1) == "[" or trimmed:sub(1, 1) == "{" then
     local ok, _ = pcall(vim.json.decode, trimmed)
     if ok then return "json" end

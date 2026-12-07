@@ -198,7 +198,7 @@ end
 --- @return string
 function M.snippet(text, max)
   max = max or 64
-  local s = (text or ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  local s = util.collapse_ws(text)
   s = util.ellipsize(s, max)
   return s
 end
@@ -371,7 +371,7 @@ function M.regex_scan(sql)
   if not sql or #sql == 0 then return hits end
   for _, chunks in ipairs(split_readings(sql)) do
     for _, chunk in ipairs(chunks) do
-      local stmt = (chunk:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+      local stmt = util.collapse_ws(chunk)
       if stmt ~= "" then
         for body in stmt:gmatch("%b()") do
           local inner = body:sub(2, -2):gsub("^%s+", "")
@@ -426,7 +426,7 @@ function M.scan_text(sql)
   local function add(hit)
     -- Trim both ends too: the TS snippet keeps the statement's trailing `;`
     -- while regex_scan's chunk split drops it — one statement, one question.
-    local normalized = (hit.snippet or ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""):gsub(";+$", "")
+    local normalized = util.collapse_ws(hit.snippet):gsub(";+$", "")
     for _, prev in ipairs(seen[hit.kind] or {}) do
       if same_statement(prev, normalized) then return end
     end

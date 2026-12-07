@@ -140,7 +140,7 @@ local function preview_sql(sql, max_len)
   if not sql or sql == "" then return "" end
   local first_line = sql:match("^(.-)\n")
   if first_line then
-    first_line = first_line:gsub("%s+$", "")
+    first_line = (first_line:gsub("%s+$", ""))
     if width.display_width(first_line) <= max_len - 1 then
       return first_line .. "…"
     end

@@ -242,6 +242,26 @@ function M.each_line(text)
   return ((text or "") .. "\n"):gmatch("(.-)\n")
 end
 
+--- Strip leading/trailing whitespace.
+--- `vim.trim` exists, but this reads `nil` as "" instead of raising, so a
+--- nil field from a decoded response needs no `or ""` at the call site. Six
+--- modules had the same `gsub` chain plus that guard.
+--- @param text string|nil
+--- @return string
+function M.trim(text)
+  return ((text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+--- Collapse every whitespace run to one space, then trim.
+--- The "is this SQL already normalised?" check (statement, DML guard, the
+--- copy pipeline) pasted this three-step chain; keeping it one place means
+--- the definition of "normalised" cannot drift between them.
+--- @param text string|nil
+--- @return string
+function M.collapse_ws(text)
+  return ((text or ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 --- Subsequence match: every character of `pattern` must appear in `text` in
 --- order, case-insensitively. Empty pattern matches. Two callers had their own
 --- copy (completion's fallback filter and the browser's table search); the

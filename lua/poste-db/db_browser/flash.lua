@@ -8,6 +8,7 @@
 
 local float_window = require("poste-db.float_window")
 local width = require("poste-db.width")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -38,7 +39,7 @@ end
 --- is up to 3x its width, so a byte-based check overflowed the editor and
 --- a byte-based cut split glyphs.
 local function one_line(msg)
-  local text = (msg or ""):gsub("[\r\n]+", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  local text = util.collapse_ws((msg or ""):gsub("[\r\n]+", " "))
   local max = vim.o.columns - 6
   if max < 8 then return text end
   return width.truncate(text, max) .. (width.display_width(text) > max and "…" or "")

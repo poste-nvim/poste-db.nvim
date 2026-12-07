@@ -1,6 +1,7 @@
 --- Dataset winbar UI --- status line fragments for the dataset window.
 local D = require("poste-db.dataset")
 local config = require("poste-db.config")
+local util = require("poste-db.util")
 
 local sql_state = require("poste-db.state")
 local notify = require("poste-db.notify")
@@ -17,7 +18,7 @@ end
 
 --- Flatten a multi-line SQL to a single line.
 local function flatten_sql(sql)
-  return (sql or ""):gsub("[ \t\r\n]+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  return util.collapse_ws(sql)
 end
 
 --- For SELECT queries, replace multi-column lists with just the first column
