@@ -286,14 +286,30 @@ function M.blank_regions(sql, keep_quoted_idents)
   return table.concat(out)
 end
 
---- First line (1-based) of the `###`-delimited block that contains
---- `cursor_line`. `###` lines act as section markers in SQL buffers: the
---- block "starts" on the first line AFTER the nearest preceding marker, and
---- the whole buffer (line 1) is one block when no marker appears above. Used
---- to scope statement handling to the user's current section.
-function M.find_block_for_line(lines, cursor_line)
+--- Bounds of the `###`-delimited section that contains `line_num`, both
+--- 1-based and inclusive. Markers are separators, never part of a section:
+--- the block starts on the first line AFTER the nearest marker above and
+--- ends on the line before the nearest marker below; with no markers the
+--- whole buffer is one section.
+---
+--- `line_num` may be one past the last line (a cursor sitting after the last
+--- buffer line); `line_num` itself may be a marker, which opens the section
+--- BELOW it. When two markers are adjacent (or the cursor is on one and the
+--- next line is another), `start > finish` — there is no section to return,
+--- and callers that need content must treat that as empty rather than slice.
+---
+--- The four modules that used to carry this scan (this one, statement,
+--- introspect/detect, nav/detect, completion) had drifted: marker matching
+--- went through `constants.is_section_marker` everywhere but one, and a
+--- cursor on a marker was read as "the section above" by some and "the
+--- section below" by others.
+--- @param lines string[]
+--- @param line_num number
+--- @return number start
+--- @return number finish
+function M.find_block_bounds(lines, line_num)
   local block_start = 1
-  for i = cursor_line - 1, 1, -1 do
+  for i = math.min(line_num, #lines), 1, -1 do
     -- Via the house matcher: a raw `^%s*###` misses a BOM glued to line 1,
     -- so a file whose first line is `\ufeff###` treated the whole buffer as
     -- one block and the cursor's section never started.
@@ -302,7 +318,22 @@ function M.find_block_for_line(lines, cursor_line)
       break
     end
   end
-  return block_start
+
+  local block_end = #lines
+  for i = line_num + 1, #lines do
+    if const.is_section_marker(lines[i]) then
+      block_end = i - 1
+      break
+    end
+  end
+
+  return block_start, block_end
+end
+
+--- First line (1-based) of the section containing `line_num`; see
+--- `find_block_bounds`. Kept as the narrower name most callers want.
+function M.find_block_for_line(lines, line_num)
+  return (M.find_block_bounds(lines, line_num))
 end
 
 return M

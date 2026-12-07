@@ -183,6 +183,39 @@ describe("lex.find_block_for_line", function()
   end)
 end)
 
+describe("lex.find_block_bounds", function()
+  it("returns the whole buffer when no markers exist", function()
+    assert.same({ 1, 2 }, { lex.find_block_bounds({ "select 1", "select 2" }, 1) })
+  end)
+
+  it("ends before the next marker and may be empty between adjacent markers", function()
+    local lines = { "### a", "### b", "select 1" }
+    assert.same({ 3, 3 }, { lex.find_block_bounds(lines, 3) })
+    -- a section directly under a marker that the next line closes is empty
+    local s, e = lex.find_block_bounds(lines, 1)
+    assert.equals(2, s)
+    assert.equals(1, e)
+  end)
+
+  it("treats a cursor on a marker as the section below it", function()
+    local lines = { "select 0", "### a", "select 1", "### b", "select 2" }
+    -- all four scanners must agree here; introspect/detect used to include the
+    -- marker line itself and call it a section
+    assert.same({ 3, 3 }, { lex.find_block_bounds(lines, 2) })
+  end)
+
+  it("clamps a one-past-the-end cursor to the last line", function()
+    local lines = { "### a", "select 1" }
+    assert.same({ 2, 2 }, { lex.find_block_bounds(lines, 3) })
+  end)
+
+  it("tolerates an empty buffer", function()
+    local s, e = lex.find_block_bounds({}, 1)
+    assert.equals(1, s)
+    assert.equals(0, e)
+  end)
+end)
+
 describe("lex.blank_regions", function()
   it("blanks a single-quoted literal, quotes included", function()
     local out = lex.blank_regions("SELECT 'a,b' FROM t")

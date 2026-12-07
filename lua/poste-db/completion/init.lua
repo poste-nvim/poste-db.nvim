@@ -9,6 +9,7 @@ local data = require("poste-db.completion.data")
 local ctx = require("poste-db.completion.ctx")
 local debug = require("poste-db.completion.debug")
 local const = require("poste-db.constants")
+local lex = require("poste-db.lex")
 local handlers = require("poste-db.completion.handlers")
 local compat = require("poste-db.compat")
 local core_util = require("poste-db.util")
@@ -51,22 +52,7 @@ local function extract_sql_block(bufnr, line_before, cursor_line)
   -- API round-trips — on the per-keystroke path, where the context cache could
   -- not amortize it because extraction ran before the cache lookup.
   local all = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local total_lines = #all
-  local block_start = 1
-  for i = cursor_line - 1, 1, -1 do
-    if const.is_section_marker(all[i] or "") then
-      block_start = i + 1
-      break
-    end
-  end
-
-  local block_end = total_lines
-  for i = cursor_line + 1, total_lines do
-    if const.is_section_marker(all[i] or "") then
-      block_end = i - 1
-      break
-    end
-  end
+  local block_start, block_end = lex.find_block_bounds(all, cursor_line)
 
   if block_start > cursor_line or cursor_line > block_end then
     return nil

@@ -1,6 +1,6 @@
 --- Go-to-definition --- context detection via Rust CLI, route dispatch.
-local const = require("poste-db.constants")
 local util = require("poste-db.util")
+local lex = require("poste-db.lex")
 
 local M = {}
 
@@ -97,24 +97,7 @@ local function word_after_dot(line_text, end_col)
 end
 
 function M.extract_sql_block(all_lines, line_num, line_text, end_col)
-  local block_start = 1
-  if line_num > 1 then
-    for i = line_num - 1, 1, -1 do
-      if const.is_section_marker(all_lines[i]) then
-        block_start = i + 1
-        break
-      end
-    end
-  end
-
-  local block_end = #all_lines
-  for i = line_num + 1, #all_lines do
-    if const.is_section_marker(all_lines[i]) then
-      block_end = i - 1
-      break
-    end
-  end
-
+  local block_start, block_end = lex.find_block_bounds(all_lines, line_num)
   if not (block_start <= line_num and line_num <= block_end) then
     return nil
   end

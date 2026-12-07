@@ -1,6 +1,6 @@
 local M = {}
 local ns = vim.api.nvim_create_namespace("poste_insert_hint")
-local const = require("poste-db.constants")
+local lex = require("poste-db.lex")
 local notify = require("poste-db.notify")
 
 local _debounce_timer = nil
@@ -65,10 +65,7 @@ function M.update(bufnr)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, cursor_row, false)
   dbg("lines count=" .. #lines .. " cursor_row=" .. cursor_row .. " cursor_col=" .. cursor_col)
 
-  local block_start = 1
-  for i = #lines, 1, -1 do
-    if const.is_section_marker(lines[i]) then block_start = i + 1; break end
-  end
+  local block_start = lex.find_block_for_line(lines, #lines)
   dbg("block_start=" .. block_start .. " first line=" .. (lines[1] or "nil"))
 
   local text_segments = {}

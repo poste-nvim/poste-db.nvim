@@ -17,30 +17,6 @@ local M = {}
 -- Block boundary detection
 ---------------------------------------------------------------------------
 
---- Find the ###-delimited block containing a given line.
---- Returns (block_start, block_end) as 1-based line numbers.
-function M.find_block_for_line(buf_lines, line)
-  -- Search backward for the opening ###
-  local start = line
-  while start >= 1 do
-    if const.is_section_marker(buf_lines[start]) then
-      start = start + 1  -- skip past the ### line
-      break
-    end
-    if start == 1 then break end
-    start = start - 1
-  end
-  -- Search forward for the closing ### (or end of buffer)
-  local finish = line
-  while finish < #buf_lines do
-    if const.is_section_marker(buf_lines[finish + 1]) then
-      break
-    end
-    finish = finish + 1
-  end
-  return start, finish
-end
-
 --- Try to find statement boundaries using the Rust binary.
 --- Returns {start_line, end_line} as 1-based buffer line numbers, or nil.
 --- `dialect` (when resolvable) makes the binary read string literals the way
@@ -48,7 +24,7 @@ end
 --- must agree on where a MySQL `'it\'s'` puts the boundary.
 function M.try_rust_stmt_span(buf_lines, cursor_line, dialect)
   -- Find the current ### block to limit the scope
-  local block_start, block_end = M.find_block_for_line(buf_lines, cursor_line)
+  local block_start, block_end = lex.find_block_bounds(buf_lines, cursor_line)
 
   -- Extract block lines and compute relative cursor
   local block_lines = {}
@@ -401,13 +377,7 @@ function M.extract_stmt_at_cursor(buf_lines, cursor_line, buf)
   -- first non-SET, non-comment, non-blank line (e.g. a preceding SELECT).
   local set_lines = {}
   if stmt_start then
-    local block_start = 1
-    for i = stmt_start - 1, 1, -1 do
-      if const.is_section_marker(buf_lines[i]) then
-        block_start = i + 1
-        break
-      end
-    end
+    local block_start = lex.find_block_for_line(buf_lines, stmt_start)
     -- The SET probe reads the blanked buffer: `/* SET @x = 1; */` on one line
     -- is not a statement, and hoisting it ran a commented-out assignment as
     -- part of the prelude.
@@ -899,7 +869,6 @@ M._test = {
   try_ts_stmt_span = M.try_ts_stmt_span,
   try_ts_stmt_ranges = M.try_ts_stmt_ranges,
   selection_cuts_statement = M.selection_cuts_statement,
-  find_block_for_line = M.find_block_for_line,
   extract_label = M.extract_label,
 }
 
