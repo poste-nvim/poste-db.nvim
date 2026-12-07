@@ -4,6 +4,7 @@
 local ident = require("poste-db.ident")
 local types = require("poste-db.types")
 local lex = require("poste-db.lex")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -226,7 +227,7 @@ function M.validate_value(value, col_meta)
       if val_str:match("%.") then
         return false, "Cannot assign decimal to " .. (col_meta.ctype or "unknown") .. " column"
       end
-      if ident.is_non_finite(value) then
+      if util.is_non_finite(value) then
         return false, "Cannot assign " .. val_str .. " to " .. (col_meta.ctype or "unknown") .. " column"
       end
       return true

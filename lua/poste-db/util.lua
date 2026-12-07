@@ -198,7 +198,69 @@ end
 --- @return number|nil
 function M.affected_rows(v)
   if v == nil or v == vim.NIL then return nil end
-  return tonumber(v)
+  local n = tonumber(v)
+  if n == nil or M.is_non_finite(n) then return nil end
+  return n
+end
+
+--- True for the two doubles `tostring` spells as words: NaN and ±infinity.
+--- `vim.json.decode` accepts an out-of-range literal (`1e999`) as
+--- `math.huge`, and `vim.json.encode` then refuses to write the value back.
+--- @param v any
+--- @return boolean
+function M.is_non_finite(v)
+  return type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge)
+end
+
+--- `tonumber` that reads a non-finite number as the default.
+--- A corrupt stream can deliver `execution_time_ms: 1e999`; summing it leaves
+--- the total infinite, and `string.format("%d", inf)` clamps to int64 max —
+--- a nonsense duration instead of a visible transport fault.
+--- @param v any
+--- @param default any
+--- @return number|any
+function M.finite_number(v, default)
+  local n = tonumber(v)
+  if n == nil or M.is_non_finite(n) then return default end
+  return n
+end
+
+--- Copy `val` with non-finite numbers respelled as the strings the poste
+--- binary itself emits for them (`float_json` in the Rust executor). Raises
+--- on a cycle so the caller's pcall can report "not encodable".
+local function json_safe_copy(val, seen)
+  if type(val) == "number" then
+    if not M.is_non_finite(val) then return val end
+    if val ~= val then return "NaN" end
+    return val == math.huge and "Infinity" or "-Infinity"
+  end
+  if type(val) ~= "table" then return val end
+  if seen[val] then error("json_encode_safe: cycle", 0) end
+  -- Only the current path is marked: a table shared by two siblings is a DAG,
+  -- not a cycle, and encodes fine.
+  seen[val] = true
+  local out = {}
+  for k, v in pairs(val) do out[k] = json_safe_copy(v, seen) end
+  seen[val] = nil
+  return out
+end
+
+--- `vim.json.encode`, but a non-finite number becomes its string spelling
+--- instead of raising. Response data reaches the editor through JSON, so an
+--- infinity here means either the binary's own encoding or a corrupt stream —
+--- both should render, neither should abort the callback that is about to
+--- clear the request. Returns nil when the value is genuinely not encodable
+--- (a function, a cycle).
+--- @param val any
+--- @return string|nil
+function M.json_encode_safe(val)
+  local ok, encoded = pcall(vim.json.encode, val)
+  if ok then return encoded end
+  local ok_safe, safe = pcall(function()
+    return vim.json.encode(json_safe_copy(val, {}))
+  end)
+  if ok_safe then return safe end
+  return nil
 end
 
 --- Given an array of lines from a job's stdout/stderr callback, remove

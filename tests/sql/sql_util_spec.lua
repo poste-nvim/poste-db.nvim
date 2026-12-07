@@ -225,3 +225,49 @@ describe("util null/list guards", function()
     assert.equals(arr, util.list(arr))
   end)
 end)
+
+describe("util non-finite handling", function()
+  it("is_non_finite recognises only the three doubles JSON cannot carry", function()
+    assert.is_true(util.is_non_finite(math.huge))
+    assert.is_true(util.is_non_finite(-math.huge))
+    assert.is_true(util.is_non_finite(0 / 0))
+    assert.is_false(util.is_non_finite(1))
+    assert.is_false(util.is_non_finite("inf"))
+    assert.is_false(util.is_non_finite(nil))
+  end)
+
+  it("finite_number falls back for an out-of-range literal instead of summing inf", function()
+    -- a corrupt stream's `execution_time_ms: 1e999` decodes to math.huge
+    assert.equals(0, util.finite_number(1e999, 0))
+    assert.equals(0, util.finite_number("nope", 0))
+    assert.equals(3, util.finite_number("3", 0))
+    assert.is_nil(util.finite_number(vim.NIL, nil))
+  end)
+
+  it("affected_rows reads an infinite count as no count", function()
+    assert.is_nil(util.affected_rows(1e999))
+  end)
+
+  it("json_encode_safe spells non-finite leaves as the binary does", function()
+    assert.equals('{"x":"Infinity"}', util.json_encode_safe({ x = math.huge }))
+    assert.equals('[1,"NaN","-Infinity"]',
+      util.json_encode_safe({ 1, 0 / 0, -math.huge }))
+  end)
+
+  it("json_encode_safe encodes ordinary values unchanged", function()
+    assert.equals('{"a":1}', util.json_encode_safe({ a = 1 }))
+    assert.equals("null", util.json_encode_safe(nil))
+  end)
+
+  it("json_encode_safe answers nil for a cycle instead of overflowing", function()
+    local t = {}
+    t.self = t
+    assert.is_nil(util.json_encode_safe(t))
+  end)
+
+  it("json_encode_safe allows a table referenced twice (a DAG, not a cycle)", function()
+    local shared = { 1 }
+    assert.same({ a = { 1 }, b = { 1 } },
+      vim.json.decode(util.json_encode_safe({ a = shared, b = shared })))
+  end)
+end)
