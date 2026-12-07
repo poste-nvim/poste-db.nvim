@@ -37,6 +37,21 @@ describe("poste-db.ai.schema", function()
     assert.are.equal(0, #calls)
   end)
 
+  it("re-introspects after invalidate drops the cached schema", function()
+    -- A DDL block invalidates completion/diagnostics through schema_cache; the
+    -- AI auto-context kept its own session cache and served the dropped table.
+    local scope = { connection = "my-blog", database = "blog" }
+    schema._test.auto_context("show users", scope, function() end)
+    assert.are.equal(2, #calls)
+
+    schema._test.auto_context("show users", scope, function() end)
+    assert.are.equal(2, #calls, "the second request is served from the cache")
+
+    schema.invalidate("my-blog", "blog")
+    schema._test.auto_context("show users", scope, function() end)
+    assert.are.equal(4, #calls, "an invalidated target is introspected again")
+  end)
+
   it("treats an empty name in the scope as no binding", function()
     -- the last error of a run whose target the envelope did not name carries
     -- `connection = ""` / `database = ""` (exec_run's `or ""`). Introspecting a

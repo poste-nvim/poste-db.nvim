@@ -36,6 +36,11 @@ function M.invalidate(conn, db)
     diagnostics.invalidate(conn, db)
   end
 
+  local ai_ok, ai_schema = pcall(require, "poste-db.ai.schema")
+  if ai_ok and ai_schema.invalidate then
+    ai_schema.invalidate(conn, db)
+  end
+
   return completion_ok, diagnostics_ok
 end
 

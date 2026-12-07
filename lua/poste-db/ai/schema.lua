@@ -2,8 +2,8 @@
 --- connection (via /connections, /databases), each request gets a compact
 --- context block: the table list (name + comment) always, plus full column
 --- lines only for tables whose names appear in the user's text. Cached per
---- connection/database for the editor session — schema changes need a
---- restart (acceptable for prompt building; @mentions stay the precise tool).
+--- connection/database until a DDL invalidates it through
+--- `schema_cache.invalidate` (the same path completion and diagnostics use).
 
 local M = {}
 
@@ -15,6 +15,32 @@ local introspect = require("poste-db.ai.introspect").run
 local util = require("poste-db.util")
 
 local cache = {}  -- "conn/db" → { tables = { { name, comment } }, columns = { [name] = line }, capped = n }
+
+--- Drop cached schema for `conn` (and `db`, when given). Same contract as the
+--- completion/diagnostics invalidators so a DDL from any execution path
+--- refreshes the auto-context instead of pinning a dropped table's columns
+--- for the rest of the session.
+--- @param conn string|nil
+--- @param db string|nil nil clears every database of `conn`
+function M.invalidate(conn, db)
+  local name = util.named(conn)
+  if not name then
+    cache = {}
+    return
+  end
+  local database = util.named(db)
+  local prefix = name .. "/"
+  local db_key = database and (prefix .. database)
+  for key in pairs(cache) do
+    if key == db_key then
+      cache[key] = nil
+    elseif db_key == nil then
+      -- A DDL with no database named may have touched the connection's
+      -- default database (the `(default)` key) or any other; be safe.
+      if key:sub(1, #prefix) == prefix then cache[key] = nil end
+    end
+  end
+end
 
 --- The cache key names the *effective* target: `""` and nil both mean "the
 --- connection's default database", and two spellings of one target would hold
