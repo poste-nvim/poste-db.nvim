@@ -59,6 +59,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `ndjson.lua` | The jobstart stdout line framer both wire readers share (holds byte fragments, never decodes partial JSON) |
 | `sql_runner.lua` | Resultset request path used by the dataset R-refresh flows |
 | `sql_runner/response.lua` | Response → statement results mapping, indicator placement, DDL cache invalidation |
+| `sql_runner/envelope.lua` | Shared response shape: one `result` event → result table, results → totals/query verdict; used by both transports |
 | `ddl.lua` | Dependency-free DDL classifier (`is_ddl`) shared by the response hook and AI code blocks |
 | `schema_cache.lua` | One invalidation point for the completion + semantic-diagnostics schema caches after DDL (SQL runner, browser DDL, AI chat) |
 | `session.lua` | Request-scoped session lifecycle (fresh Session per run, persistent context) |
@@ -210,8 +211,8 @@ cross-repo contracts are:
 | [Audit 2026-12-02](./audit-2026-12-02.md) | Round 9: BOM-safe block scoping + DDL classification, null `results` armor in the response router, `open_centered` folded into `open()`, one dirty-edit guard; luacheck 4 → 0 |
 | [Audit 2026-12-04](./audit-2026-12-04.md) | Round 10: comment-only visual blocks, cross-section Tree-sitter spans, `###` stripping, BOM `USE`, pagination-off sort/filter, TAB width, null envelope fields, shared verdict/browser guards |
 | [Audit 2026-12-06](./audit-2026-12-06.md) | Round 11: dialect backslash readings, session retry/cleanup safety, journal redaction, schema plumbing for edits, data-modifying CTE gate, shared NDJSON framer (O(n²) tail decode removed), width-budget floors, mtime connection cache |
-| [Audit 2026-12-08](./audit-2026-12-08.md) | Round 12: non-finite wire data across the response readers (and the silent journal loss), one block scanner / Tree-sitter parser / journal-once / diagnostics publisher, null-type and null-DDL render fixes, nav keyword-alias bug; continuation sweeps null `items`/`results` in introspect/copy/catalog/nav, `file_exec` per-event guards, log-viewer cell/O(n²) fixes, dialog newline flattening |
+| [Audit 2026-12-08](./audit-2026-12-08.md) | Round 12: non-finite wire data across the response readers (and the silent journal loss), one block scanner / Tree-sitter parser / journal-once / diagnostics publisher, null-type and null-DDL render fixes, nav keyword-alias bug; continuation sweeps null `items`/`results` in introspect/copy/catalog/nav, `file_exec` per-event guards, log-viewer cell/O(n²) fixes, dialog newline flattening, one shared response envelope for both transports |
 
 ---
 
-*SQL developer documentation — Last updated: 2026-12-08 (audit round 12 + continuation: non-finite wire readers, shared scanners/parsers/journal, null-render and null-item fixes, log-viewer render cost)*
+*SQL developer documentation — Last updated: 2026-12-08 (audit round 12 + continuation: non-finite wire readers, shared scanners/parsers/journal/envelope, null-render and null-item fixes, log-viewer render cost)*

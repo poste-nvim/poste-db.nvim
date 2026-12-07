@@ -896,3 +896,30 @@ Each looked like a different bug. The cause was one rule applied unevenly:
 a decoded null is `vim.NIL`, truthy, and not a string. `util.named` is the
 one gate for "this field must be a non-empty string"; use it before any
 format/concatenate/case-fold, not after.
+
+## 47. Two builders with the same loop will drift
+
+`exec_run.build_response` and `session_conn` copied the same per-result
+normalization and totals loop. Only one side learned about `rolled_back`;
+the null-`sql` fix had to be written twice, and the session copy still
+cleared its pending entry before the raise. A shared rule is not a shared
+implementation.
+
+**Rule**: when two transports consume the same wire event, extract the
+"event → result" and "results → totals" steps into one module and keep only
+the transport-specific fields (latency source, `rolled_back`, connection
+labels) at the call site. Then pin the branches where the copies had
+diverged.
+
+## 48. A shared rule placed below a stub is still a broken rule
+
+Moving the search-root helper into `poste-db.connections` was the obvious
+home, but spec files stub that module minimally (`{}` or a few functions),
+so 12 specs then called `nil`. The rule had a dependency-free shape, so it
+moved up into `util` instead — the one module those specs replace wholesale
+and re-export from the real implementation.
+
+**Rule**: before choosing the "right" module for a shared helper, grep the
+specs that stub its candidate host. In this repo a spec's stub is part of the
+module's contract; a helper that needs nothing belongs in `util` (or another
+leaf), not behind a host that tests replace.
