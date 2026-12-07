@@ -241,6 +241,25 @@ describe("file_exec", function()
       assert.matches("137", notified.msg)
     end)
 
+    it("flushes a final summary line that arrived without its newline", function()
+      -- jobstart strips the newline off the LAST element of a read, so a read
+      -- ending on a complete event has no trailing "" to make the framer
+      -- deliver it. If the process then exits, that summary is still a whole
+      -- message: on_exit must flush it, or summary_seen stays false and a
+      -- fully successful run is journalled as "no summary event".
+      local fe = fresh()
+      fe.run({ filepath = "/tmp/x.sql", conn = "playground" })
+      local sum_ev = vim.json.encode({
+        type = "summary", total = 1, succeeded = 1, failed = 0, total_affected = 0,
+      })
+      -- No trailing "": the summary is held as pending by the framer.
+      captured.opts.on_stdout(nil, { sum_ev })
+      captured.opts.on_exit(0, 0)
+      vim.wait(100, function() return notified ~= nil end)
+
+      assert.not_matches("no summary event", notified and notified.msg or "")
+    end)
+
     it("parses each event of a read that carried several", function()
       -- One libuv read can hold several writeln events: jobstart delivers
       -- them as complete lines {"ev1","ev2","","} with the newlines already

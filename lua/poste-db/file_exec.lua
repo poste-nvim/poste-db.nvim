@@ -476,6 +476,11 @@ function M.run(opts)
         -- bogus failure for the NEW file and forced S.is_running false while
         -- that run was still live.
         if S.run_id ~= run_id then return end
+        -- A final line whose newline never arrived is still a complete event:
+        -- flush it before reading S.summary_seen, or a run whose last event
+        -- was cut mid-write loses its summary and is journalled as a whole-run
+        -- failure. session_conn flushes at the same point.
+        framer.flush()
         if code ~= 0 and not S.cancelled then
           state.log("ERROR", "ExecFile exit code " .. code)
         end
