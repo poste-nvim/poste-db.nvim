@@ -4,6 +4,7 @@
 local ident = require("poste-db.ident")
 local verdict = require("poste-db.verdict")
 local const = require("poste-db.constants")
+local util = require("poste-db.util")
 
 local quote = ident.quote
 local quote_ref = ident.quote_ref
@@ -48,7 +49,11 @@ end
 function M.check_result_error(decoded)
   local results = decoded and decoded.results
   if type(results) ~= "table" then return nil end
-  for i, r in ipairs(results) do
+  for i, raw in ipairs(results) do
+    -- `"results": [null]` / `[42]` is a malformed shape the copy path can
+    -- still receive; indexing the userdata/number raised and the caller's
+    -- on_error never ran, leaving the paste job "copying" forever.
+    local r = util.result_entry(raw)
     local failed, text = verdict.classify(r)
     if failed then return text end
     if i == 1 and M.has_value(r.message) then return r.message end

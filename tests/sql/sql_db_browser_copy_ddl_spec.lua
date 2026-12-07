@@ -94,6 +94,13 @@ describe("db_browser copy_ddl result field extraction", function()
     assert.is_nil(ddl_mod.check_result_error({ results = { { error = "" } } }))
     assert.is_nil(ddl_mod.check_result_error({ results = { { error = vim.NIL } } }))
   end)
+
+  it("reads a non-table results entry as an empty result", function()
+    -- `results: [null]` / `[42]` used to raise on `r.message`, aborting the
+    -- paste job before on_error could settle it.
+    assert.is_nil(ddl_mod.check_result_error({ results = { vim.NIL, 42 } }))
+    assert.equals("boom", ddl_mod.check_result_error({ results = { 42, { error = "boom" } } }))
+  end)
 end)
 
 describe("db_browser copy_ddl extract_schema_from_ddl", function()
