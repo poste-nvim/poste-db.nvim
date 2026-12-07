@@ -24,6 +24,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `indicators.lua` | VENDORED from poste.nvim@5b3759e `lua/poste/indicators.lua` — sign-column spinner / ✓ / ✘ + eol latency virt-text |
 | `install.lua` | VENDORED from poste.nvim@5b3759e `lua/poste/install.lua`, trimmed (no git-tag version sync) — ensures the family poste binary |
 | `util.lua` | utf8/color helpers, `width.truncate` bridge, `each_line` (the one newline splitter), `fuzzy_match` (shared subsequence matcher); + `clean_nil`/`find_file_upwards`/`ensure_job_data` merged from poste.nvim@5b3759e |
+| `notify.lua` | The one place that stamps `PLUGIN_TITLE` onto `vim.notify`: `info`/`warn`/`error`/`notify`. Resolves `vim.notify` per call so specs that stub the global still see their stub. Distinct from `log.lua` (log-file sink) and `db_browser/notify.lua` (non-blocking flash floats) |
 | `health.lua` | `:checkhealth` — nvim version, binary probe + version, connections, parser |
 | `autocmds.lua` | Filetype detection, directive highlighting, buffer cleanup wiring |
 | `commands.lua` | `:PosteDb*` command definitions |
@@ -111,7 +112,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `db_browser/catalog.lua` | Per-dialect catalog SQL (views/triggers/routines/sizes) |
 | `db_browser/forms.lua` / `forms_advanced.lua` / `schema_create.lua` / `db_create.lua` | Create/alter form dialogs |
 | `db_browser/tree.lua` / `util.lua` | Tree model + expand/refresh primitives |
-| `db_browser/icons.lua` / `theme.lua` / `statusline.lua` / `notify.lua` / `yank.lua` / `completion.lua` / `sql_conn.lua` / `async.lua` | Browser support modules |
+| `db_browser/icons.lua` / `theme.lua` / `statusline.lua` / `notify.lua` / `yank.lua` / `completion.lua` / `sql_conn.lua` / `async.lua` | Browser support modules (`notify` = flash `info`/`warn` + blocking `error`) |
 | `import.lua` + `import/` | CSV/JSON import: parse (`format`), column mapping (`mapping`), preview, execute |
 | `export.lua` | Resultset export (csv/tsv/json/markdown/sql) |
 | `introspect/` | Table DDL viewer routing (`init` + column/context/detect/exec/helpers/job/route/table/target/ui — each with its own spec) |
