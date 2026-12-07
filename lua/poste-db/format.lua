@@ -381,8 +381,11 @@ local function calc_column_widths(columns, rows, max_width, max_col_width, row_n
   local min_data_widths = {}
   for i, col in ipairs(columns) do
     -- A column element is wire data too: `"columns": [null]` / `[42]` used
-    -- to index userdata/number here and drop the whole result panel.
-    local name = type(col) == "table" and col.name or nil
+    -- to index userdata/number here and drop the whole result panel. A null
+    -- NAME (truthy vim.NIL) then measured as the 7-cell text "vim.NIL" while
+    -- the header rendered it as "", so the column was padded for a word that
+    -- never appeared.
+    local name = type(col) == "table" and util.named(col.name) or nil
     widths[i] = displaywidth(name)
     min_data_widths[i] = widths[i]
   end
@@ -462,7 +465,7 @@ local function calc_column_widths(columns, rows, max_width, max_col_width, row_n
         end
       end
       for i, col in ipairs(columns) do
-        local name_w = displaywidth(col.name or "")
+        local name_w = displaywidth(util.named(col.name))
         if name_w > widths[i] and slack > 0 then
           local grow = math.min(name_w - widths[i], slack)
           widths[i] = widths[i] + grow

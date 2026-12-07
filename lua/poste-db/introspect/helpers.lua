@@ -18,7 +18,11 @@ function M.build_connection_lines(config)
   for _, field in ipairs(fields) do
     local label, value = field[1], field[2]
     if value and value ~= "" then
-      lines[#lines + 1] = string.format("  %s%s  %s", string.rep(" ", LABEL_WIDTH - #label), label, value)
+      -- A config value is user data too (a nested table, a number): `%s`
+      -- would print a table as `table: 0x…`, and util.one_line also keeps a
+      -- newline from splitting the line in two.
+      lines[#lines + 1] = string.format("  %s%s  %s",
+        string.rep(" ", LABEL_WIDTH - #label), label, util.one_line(value))
     end
   end
   return lines
@@ -28,18 +32,24 @@ function M.build_database_info_lines(item)
   -- `"items": [null]` reaches here as vim.NIL; indexing it raises.
   if type(item) ~= "table" then return {} end
   local lines = {}
-  local function v(val)
-    if val == vim.NIL then return nil end
-    return val
+  --- A displayable field: nulls and blanks are absent, everything else is
+  --- text. A driver may spell a count or a size as a string, and one may
+  --- arrive as a table — neither may reach `%.2f` or a raw `%s`.
+  local function shown(val)
+    if val == nil or val == vim.NIL then return nil end
+    if val == "" then return nil end
+    return util.one_line(val)
   end
+  local size_mb = util.finite_number(item.size_mb)
   local fields = {
-    { "Name", v(item.name) },
-    { "Table Count", v(item.table_count) },
-    { "Total Size", v(item.total_size) or (v(item.size_mb) and string.format("%.2f MB", v(item.size_mb)) or nil) },
-    { "Encoding", v(item.encoding) },
-    { "Charset", v(item.charset) },
-    { "Collation", v(item.collation) },
-    { "File", v(item.file) },
+    { "Name", shown(item.name) },
+    { "Table Count", shown(item.table_count) },
+    { "Total Size", shown(item.total_size)
+        or (size_mb and string.format("%.2f MB", size_mb) or nil) },
+    { "Encoding", shown(item.encoding) },
+    { "Charset", shown(item.charset) },
+    { "Collation", shown(item.collation) },
+    { "File", shown(item.file) },
   }
   for _, field in ipairs(fields) do
     local label, value = field[1], field[2]
