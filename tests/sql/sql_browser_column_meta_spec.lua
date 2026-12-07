@@ -58,6 +58,15 @@ describe("db_browser.tree node builders", function()
     assert.equals(" (a, b)", async._index_columns_suffix({ "a", { name = "b" } }))
     assert.equals(" (a)", async._index_columns_suffix({ "a", vim.NIL, 42 }))
   end)
+
+  it("reduces an introspect items list to its table elements", function()
+    local async = require("poste-db.db_browser.async")
+    assert.same({}, async._items_of(nil))
+    assert.same({}, async._items_of({ items = vim.NIL }))
+    assert.same({ { name = "t" } }, async._items_of({
+      items = { vim.NIL, 42, "x", { name = "t" } },
+    }))
+  end)
 end)
 
 describe("db_browser.actions.show_column_info", function()

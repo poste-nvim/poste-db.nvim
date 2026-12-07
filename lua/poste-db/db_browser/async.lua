@@ -44,6 +44,20 @@ local function index_columns_suffix(columns)
 end
 M._index_columns_suffix = index_columns_suffix
 
+--- The `items` array of one introspect callback, reduced to its table
+--- elements. A decoded null list and `[null]`/`[42]` entries otherwise raised
+--- on the first `.name`/`.pk` read inside the fetch callback, leaving the node
+--- unexpanded with no error the user could see. Non-table entries are not
+--- items at all, so they are skipped rather than rendered as a `?` node.
+local function items_of(result)
+  local out = {}
+  for _, raw in ipairs(util.list(result and result.items)) do
+    if type(raw) == "table" then out[#out + 1] = raw end
+  end
+  return out
+end
+M._items_of = items_of
+
 local prefetch_timer = nil
 
 local function schedule_render()
@@ -217,12 +231,10 @@ function M.fetch_children(node, callback, search_dir, opts)
         if guard() then return end
         node.loading = false
         node.children = {}
-        if result and result.items then
-          for _, item in ipairs(result.items) do
-            local child = tree.make_table_node(item, nil, nil, conn)
-            child.parent = node
-            table.insert(node.children, child)
-          end
+        for _, item in ipairs(items_of(result)) do
+          local child = tree.make_table_node(item, nil, nil, conn)
+          child.parent = node
+          table.insert(node.children, child)
         end
         callback()
       end, search_dir)
@@ -231,19 +243,17 @@ function M.fetch_children(node, callback, search_dir, opts)
         if guard() then return end
         node.loading = false
         node.children = {}
-        if result and result.items then
-          for _, item in ipairs(result.items) do
-            -- Skip system databases
-            local skip = {
-              information_schema = true, mysql = true,
-              performance_schema = true, sys = true,
-              template0 = true, template1 = true,
-            }
-            if not skip[item.name] then
-              local child = tree.make_database_node(item, conn, dialect)
-              child.parent = node
-              table.insert(node.children, child)
-            end
+        for _, item in ipairs(items_of(result)) do
+          -- Skip system databases
+          local skip = {
+            information_schema = true, mysql = true,
+            performance_schema = true, sys = true,
+            template0 = true, template1 = true,
+          }
+          if not skip[item.name] then
+            local child = tree.make_database_node(item, conn, dialect)
+            child.parent = node
+            table.insert(node.children, child)
           end
         end
         callback()
@@ -256,18 +266,16 @@ function M.fetch_children(node, callback, search_dir, opts)
         if guard() then return end
         node.loading = false
         node.children = {}
-        if result and result.items then
-          for _, item in ipairs(result.items) do
-            -- `clean_nil` upstream turns a null name into nil, and nil:sub
-            -- raised inside this callback.
-            local name = util.named(item.name) or "?"
-            if name ~= "pg_catalog"
-              and name ~= "information_schema"
-              and name:sub(1, 8) ~= "pg_toast" then
-              local child = tree.make_schema_node(item, conn, node.name)
-              child.parent = node
-              table.insert(node.children, child)
-            end
+        for _, item in ipairs(items_of(result)) do
+          -- `clean_nil` upstream turns a null name into nil, and nil:sub
+          -- raised inside this callback.
+          local name = util.named(item.name) or "?"
+          if name ~= "pg_catalog"
+            and name ~= "information_schema"
+            and name:sub(1, 8) ~= "pg_toast" then
+            local child = tree.make_schema_node(item, conn, node.name)
+            child.parent = node
+            table.insert(node.children, child)
           end
         end
         callback()
@@ -277,12 +285,10 @@ function M.fetch_children(node, callback, search_dir, opts)
         if guard() then return end
         node.loading = false
         node.children = {}
-        if result and result.items then
-          for _, item in ipairs(result.items) do
-            local child = tree.make_table_node(item, nil, node.name, conn)
-            child.parent = node
-            table.insert(node.children, child)
-          end
+        for _, item in ipairs(items_of(result)) do
+          local child = tree.make_table_node(item, nil, node.name, conn)
+          child.parent = node
+          table.insert(node.children, child)
         end
         callback()
       end, search_dir)
@@ -294,12 +300,10 @@ function M.fetch_children(node, callback, search_dir, opts)
       if guard() then return end
       node.loading = false
       node.children = {}
-      if result and result.items then
-        for _, item in ipairs(result.items) do
-          local child = tree.make_table_node(item, node.name, db_name, conn)
-          child.parent = node
-          table.insert(node.children, child)
-        end
+      for _, item in ipairs(items_of(result)) do
+        local child = tree.make_table_node(item, node.name, db_name, conn)
+        child.parent = node
+        table.insert(node.children, child)
       end
       callback()
     end, search_dir)
@@ -315,8 +319,8 @@ function M.fetch_children(node, callback, search_dir, opts)
       if guard() then return end
       if columns_done and indexes_done then
         node.loading = false
-        local cols = columns_result and columns_result.items or {}
-        local idxs = indexes_result and indexes_result.items or {}
+        local cols = items_of(columns_result)
+        local idxs = items_of(indexes_result)
         local pk_cols, fk_cols, regular_cols = {}, {}, {}
         for _, item in ipairs(cols) do
           local pk = item.pk or item.key == "PRI"
