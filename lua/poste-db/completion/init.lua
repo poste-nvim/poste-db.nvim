@@ -114,7 +114,7 @@ local function store_rust_context(result, ckey, callback)
   if compat.opt("debug") then
     state.log("INFO", string.format("Rust context: type=%s, prefix='%s', tables=%d",
       tostring(parsed.ctx_type), tostring(parsed.prefix or ""),
-      parsed.tables and #parsed.tables or 0))
+      #core_util.list(parsed.tables)))
   end
   callback(parsed)
 end
