@@ -324,11 +324,28 @@ end
 local function format_sql_insert(data_result, info)
   local cols = normalize_columns(data_result.columns)
   local rows = normalize_rows(data_result.rows)
-  local table_name = (info and info.table_name) or "export"
-  local schema = (info and info.schema) or ""
-  local dialect = (info and info.dialect) or "postgres"
+  -- `str`, not `or`: a JSON-null field is truthy and used to survive as the
+  -- table/schema/dialect, so the statement read `INSERT INTO  (...)` — a
+  -- silent no-op export. `get_current_data` normalizes already; this keeps a
+  -- direct formatter call (tests, future callers) on the same rule.
+  local table_name = str(info and info.table_name) or "export"
+  local schema = str(info and info.schema) or ""
+  local dialect = str(info and info.dialect) or "postgres"
   local qualified = schema ~= "" and ident.quote_qualified(schema, table_name, dialect) or ident.quote(table_name, dialect)
   local col_names = {}
+  local unnamed
+  for i, col in ipairs(cols) do
+    if not util.named(col.name) then
+      unnamed = unnamed or i
+    end
+  end
+  -- A column with no name cannot appear in an INSERT list: quoting nil gave
+  -- `INSERT INTO "t" (, "b")`, which the export reported as written and a
+  -- later run could only reject. JSON/markdown/csv have an empty-cell
+  -- representation; SQL does not, so refuse instead of emitting broken SQL.
+  if unnamed then
+    error("column " .. unnamed .. " has no name in the result", 0)
+  end
   for _, col in ipairs(cols) do
     table.insert(col_names, ident.quote(col.name, dialect))
   end

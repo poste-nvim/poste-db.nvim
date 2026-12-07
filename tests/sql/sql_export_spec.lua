@@ -219,6 +219,27 @@ describe("export format_sql_insert", function()
     assert.equals('INSERT INTO "export" ("a") VALUES (1);', out)
   end)
 
+  it("treats JSON-null table/schema/dialect as absent", function()
+    -- A decoded null is truthy: `info.table_name or "export"` kept the
+    -- userdata and the statement read `INSERT INTO  (...)`, which no server
+    -- accepts — the export reported success and wrote nothing importable.
+    local out = export._test.format_sql_insert(
+      data_result({ columns = { { name = "a" } }, rows = { { 1 } } }),
+      { table_name = vim.NIL, schema = vim.NIL, dialect = vim.NIL })
+    assert.equals('INSERT INTO "export" ("a") VALUES (1);', out)
+  end)
+
+  it("refuses a SQL export when a column has no name", function()
+    -- Quoting the nil produced `INSERT INTO "t" (, "b") — reported as a
+    -- successful export and unusable on re-import. The text formats have an
+    -- empty header; INSERT has no valid spelling, so it must fail loudly.
+    local ok, err = pcall(export._test.format_sql_insert,
+      data_result({ columns = { { name = vim.NIL }, { name = "b" } }, rows = { { 1, 2 } } }),
+      info())
+    assert.is_false(ok)
+    assert.matches("has no name", tostring(err))
+  end)
+
   it("keeps a 15-digit integer exact in the INSERT", function()
     -- LuaJIT's tostring rewrites an integral double past ~15 significant
     -- digits into exponent form: 123456789012345 exported as
@@ -527,15 +548,24 @@ end)
 -- `"columns": [null]` / `"rows": [null]` are length-1 lists whose element is
 -- not a table; every formatter indexed `.name` / `row[i]` and raised.
 describe("export non-table column/row elements", function()
-  it("still formats when an element is null or a scalar", function()
+  local data = {
+    columns = { { name = "a" }, vim.NIL, 42 },
+    rows = { { 1 }, vim.NIL, { 3 } },
+  }
+  local info_ = { table_name = "t", dialect = "postgres" }
+
+  it("text formats render the nameless columns as empty headers", function()
     local export = require("poste-db.export")
-    local data = {
-      columns = { { name = "a" }, vim.NIL, 42 },
-      rows = { { 1 }, vim.NIL, { 3 } },
-    }
-    for _, f in ipairs({ "format_csv", "format_tsv", "format_json", "format_markdown", "format_sql_insert" }) do
-      local ok, err = pcall(export._test[f], data, { table_name = "t", dialect = "postgres" })
+    for _, f in ipairs({ "format_csv", "format_tsv", "format_json", "format_markdown" }) do
+      local ok, err = pcall(export._test[f], data, info_)
       assert.is_true(ok, f .. ": " .. tostring(err))
     end
+  end)
+
+  it("SQL export refuses the nameless columns instead of emitting `, )`", function()
+    local export = require("poste-db.export")
+    local ok, err = pcall(export._test.format_sql_insert, data, info_)
+    assert.is_false(ok)
+    assert.matches("has no name", tostring(err))
   end)
 end)
