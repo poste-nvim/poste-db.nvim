@@ -109,6 +109,24 @@ describe("sql_log", function()
       assert.equals("pg-dev", base.connection)
     end)
   end)
+
+  describe("wrap_callbacks", function()
+    it("journals an entry even when the response latency is not finite", function()
+      -- A corrupt `latency_ms: 1e999` decodes to math.huge; format_entry's
+      -- encode then raised and record() swallowed it, so the run left no
+      -- journal line at all. The wrapper now falls back to the wall clock.
+      local path = vim.fn.tempname() .. ".jsonl"
+      sql_log.set_log_path(path)
+      local cb = sql_log.wrap_callbacks({ source = "exec" }, 0, "SELECT 1", nil, nil)
+      assert.is_function(cb)
+      cb({ status = "ok", latency_ms = 1e999, body = "{}" })
+      local lines = vim.fn.readfile(path)
+      assert.equals(1, #lines)
+      local decoded = vim.json.decode(lines[1])
+      assert.is_number(decoded.elapsed_ms)
+      assert.is_true(decoded.elapsed_ms < math.huge)
+    end)
+  end)
 end)
 
 describe("log.redact_url", function()

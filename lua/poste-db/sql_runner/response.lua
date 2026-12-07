@@ -171,7 +171,7 @@ function M.handle(deps, parsed)
             -- would otherwise clutter the dataset with empty tabs.
             local line_nr = deps.stmt_lines[i] or deps.first_line
             indicators.set_indicator(deps.src_buf, M.stmt_indicator_line(line_nr),
-              "success", result.execution_time_ms)
+              "success", util.finite_number(result.execution_time_ms, nil))
             goto continue
           else
             tab_idx = tab_idx + 1
@@ -190,7 +190,7 @@ function M.handle(deps, parsed)
 
           local line_nr = deps.stmt_lines[i] or deps.first_line
           indicators.set_indicator(deps.src_buf, M.stmt_indicator_line(line_nr),
-            "success", result.execution_time_ms)
+            "success", util.finite_number(result.execution_time_ms, nil))
         end
         ::continue::
       end
@@ -246,7 +246,8 @@ function M.handle(deps, parsed)
       if has_err then
         indicators.set_indicator(deps.src_buf, result_line - 1, "error")
       else
-        indicators.set_indicator(deps.src_buf, result_line - 1, "success", parsed.latency_ms)
+        indicators.set_indicator(deps.src_buf, result_line - 1, "success",
+          util.finite_number(parsed.latency_ms, nil))
       end
     end
 

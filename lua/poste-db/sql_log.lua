@@ -223,7 +223,11 @@ function M.wrap_callbacks(base, t0, sql, on_response, on_error)
   if not base then return on_response, on_error end
   if not base.sql and sql then base.sql = sql end
   return function(parsed)
-    local elapsed = tonumber(parsed and parsed.latency_ms) or (vim.uv.now() - t0)
+    -- A non-finite latency from a corrupt stream would make format_entry's
+    -- encode fail, and record() pcall's that away: the run would journal
+    -- nothing. Fall back to the measured wall clock instead.
+    local elapsed = util.finite_number(parsed and parsed.latency_ms, nil)
+      or (vim.uv.now() - t0)
     M.result(base, parsed, elapsed)
     if on_response then on_response(parsed) end
   end, function(message, extra)
