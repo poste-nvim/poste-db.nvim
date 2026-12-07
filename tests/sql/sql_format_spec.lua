@@ -542,6 +542,19 @@ describe("format_dataset on a response that is not shaped like one", function()
     assert.truthy(text:find("Context switched to: ???", 1, true))
     assert.truthy(text:find("Connection: unknown", 1, true))
   end)
+
+  it("does not raise when a results element is null or a scalar", function()
+    -- `"results": [null]` decodes to {vim.NIL} and `indexing res.columns`
+    -- raised on the userdata; `[42]` raised on the number.
+    for _, res in ipairs({ vim.NIL, 42 }) do
+      local lines = sql_format.format_dataset({ body = rs({ results = { res } }) })
+      assert.truthy(table.concat(lines, "\n"):find("no results", 1, true))
+      local affected = sql_format.format_dataset({ body = vim.json.encode({
+        type = "affected", results = { res },
+      }) })
+      assert.truthy(table.concat(affected, "\n"):find("Query OK", 1, true))
+    end
+  end)
 end)
 
 describe("format wrap_line (translated-SQL footnote rows)", function()

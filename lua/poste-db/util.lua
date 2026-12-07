@@ -122,6 +122,19 @@ function M.list(v)
   return v
 end
 
+--- One entry of a decoded `results` array, safe to index. `M.list` guards the
+--- array itself; this guards an element: a malformed envelope can carry
+--- `"results": [null]` (vim.NIL) or `[42]`, and the render/builder paths do
+--- `res.columns` / `res.rows` on it. Those run unpcall'd from the response
+--- router, so the raise dropped the whole response. Non-tables read as an
+--- empty result.
+--- @param v any
+--- @return table
+function M.result_entry(v)
+  if type(v) ~= "table" then return {} end
+  return v
+end
+
 --- 0-based index just past the identifier run that starts at or after the
 --- 0-based cursor column `col`. The "extend the cursor column over the
 --- word" scan shared by go-to-definition (nav/handlers) and introspect

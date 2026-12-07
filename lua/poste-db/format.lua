@@ -651,7 +651,10 @@ function M.format_dataset(r)
     -- plan_resultset_layout already applies).
     local results = data.results
     if util.is_null(results) then results = {} end
-    for i, res in ipairs(results) do
+    for i, raw_res in ipairs(results) do
+      -- A non-table element (`results: [null]` / `[42]`) would raise on the
+      -- `verdict.classify` read below; treat it as an empty clean result.
+      local res = util.result_entry(raw_res)
       -- The flag decides, the text only explains. `affected` responses are where
       -- a silently rejected INSERT/UPDATE used to print "Query OK" — the only
       -- thing missing was a message.
@@ -729,7 +732,7 @@ function M.plan_resultset_layout(data)
   local results = data.results
   if util.is_null(results) then results = {} end
   if #results == 0 then return nil end
-  local res = results[1]
+  local res = util.result_entry(results[1])
   local columns = res.columns
   if util.is_null(columns) then columns = {} end
   local rows = res.rows
