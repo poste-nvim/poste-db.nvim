@@ -1,6 +1,7 @@
 --- Introspection --- float window UI for DDL/info display.
 local helpers = require("poste-db.introspect.helpers")
 local notify = require("poste-db.notify")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -13,8 +14,9 @@ function M.show_table_list(items, db_name, show_float)
 end
 
 function M.show_database_info(items, db_name, show_float)
-  local item = items and items[1]
-  if not item then
+  -- `items` can be vim.NIL or `[null]`; both must not be indexed.
+  local item = util.result_entry(util.list(items)[1])
+  if next(item) == nil then
     notify.warn("No database info found")
     return
   end
@@ -23,19 +25,20 @@ end
 
 function M.show_column_info(items, table_name, col_name, show_float)
   local col = nil
+  items = util.list(items)
   -- exact spelling first, then case-insensitive: postgres folds unquoted
   -- identifiers to lowercase (stored `name`, typed `Name`), MySQL columns
   -- match in any case — both answered "Column 'Name' not found".
-  for _, item in ipairs(items or {}) do
-    if item.name == col_name then
+  for _, item in ipairs(items) do
+    if type(item) == "table" and item.name == col_name then
       col = item
       break
     end
   end
   if not col and type(col_name) == "string" then
     local lower = col_name:lower()
-    for _, item in ipairs(items or {}) do
-      if type(item.name) == "string" and item.name:lower() == lower then
+    for _, item in ipairs(items) do
+      if type(item) == "table" and type(item.name) == "string" and item.name:lower() == lower then
         col = item
         break
       end
@@ -52,7 +55,7 @@ end
 function M.show_ddl(items, cword, show_float)
   -- `"ddl": null` decodes to vim.NIL (truthy), so `or ""` let the userdata
   -- through and vim.split raised on it. Only a real string is displayable.
-  local ddl_text = items and items[1] and items[1].ddl
+  local ddl_text = util.result_entry(util.list(items)[1]).ddl
   if type(ddl_text) ~= "string" or ddl_text == "" then
     notify.warn("No DDL found for table '" .. cword .. "'")
     return false

@@ -103,4 +103,27 @@ describe("introspect ui helpers", function()
       opts = { title = "PosteDb" },
     }, notified)
   end)
+
+  -- `"items": [null]` decodes to `{ vim.NIL }`: a length-1 array whose only
+  -- element is userdata, so `items[1].ddl` / `items[1].name` raised.
+  it("tolerates a null element in items", function()
+    local seen = {}
+    local function show_float(lines, title)
+      seen[#seen + 1] = { lines = lines, title = title }
+    end
+    local notified = {}
+    vim.notify = function(msg, level, opts)
+      notified[#notified + 1] = { msg = msg, level = level, opts = opts }
+    end
+
+    ui.show_table_list({ vim.NIL }, "blog", show_float)
+    ui.show_database_info({ vim.NIL }, "blog", show_float)
+    assert.is_false(ui.show_ddl({ vim.NIL }, "authors", show_float))
+    assert.is_false(ui.show_column_info({ vim.NIL }, "authors", "id", show_float))
+
+    assert.same({ { lines = {}, title = "Tables: blog" } }, seen)
+    assert.same("No database info found", notified[1].msg)
+    assert.same("No DDL found for table 'authors'", notified[2].msg)
+    assert.same("Column 'id' not found in table 'authors'", notified[3].msg)
+  end)
 end)

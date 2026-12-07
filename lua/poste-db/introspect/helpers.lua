@@ -25,6 +25,8 @@ function M.build_connection_lines(config)
 end
 
 function M.build_database_info_lines(item)
+  -- `"items": [null]` reaches here as vim.NIL; indexing it raises.
+  if type(item) ~= "table" then return {} end
   local lines = {}
   local function v(val)
     if val == vim.NIL then return nil end
@@ -50,7 +52,8 @@ end
 
 function M.build_table_lines(items)
   local lines = {}
-  for _, item in ipairs(items or {}) do
+  for _, item in ipairs(util.list(items)) do
+    if type(item) ~= "table" then goto continue end
     -- Entries come straight from the binary's JSON; a null type (some
     -- backends emit one for views) or name must not reach the `..`
     -- operator. Type is checked as a string so vim.NIL fails the guard too.
@@ -60,11 +63,13 @@ function M.build_table_lines(items)
       suffix = "  (" .. item.type .. ")"
     end
     lines[#lines + 1] = "  " .. name .. suffix
+    ::continue::
   end
   return lines
 end
 
 function M.build_column_info_lines(table_name, col)
+  if type(col) ~= "table" then col = {} end
   -- Same convention as `build_table_lines`: a decoded value that is not a
   -- string must not reach `..` (a table/boolean raises, a null userdata
   -- renders as "vim.NIL").
