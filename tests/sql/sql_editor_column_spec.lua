@@ -328,3 +328,44 @@ describe("editor column metadata parsers on hostile wire shapes", function()
       t.parse_postgres_enum_body({ results = { { rows = { vim.NIL, { "t", "x" } } } } }))
   end)
 end)
+
+-- The layout's table_name/database/schema are decoded wire data (or copied
+-- from it). `x or ""` keeps the truthy vim.NIL and lets a number/table
+-- through, and the name then reached `:gsub`/`..` — raising out of
+-- ensure_primary_key, which every cell edit and commit calls unpcall'd.
+describe("editor column primary key lookup on hostile layout fields", function()
+  it("returns quietly when the table name is not a name", function()
+    install_stubs()
+    local calls = stub_exec_run(function() return nil end)
+    for _, name in ipairs({ vim.NIL, 42, {}, "" }) do
+      assert.has_no.errors(function()
+        column.ensure_primary_key({
+          layout = { table_name = name, dialect = "postgres", columns = {} },
+        })
+      end)
+    end
+    assert.same({}, calls)
+  end)
+
+  it("treats null or non-string connection metadata as absent", function()
+    install_stubs()
+    local calls = stub_exec_run(function() return nil end)
+    assert.has_no.errors(function()
+      column.ensure_primary_key({
+        layout = {
+          _conn_name = "dev",
+          table_name = "users",
+          database = 42,
+          schema = vim.NIL,
+          connection = {},
+          dialect = "mysql",
+          columns = {},
+        },
+      })
+    end)
+    -- mysql sends the PK query and the enum query; both must be built from
+    -- the usable name/database, with the null schema simply absent.
+    assert.equals(2, #calls)
+    assert.is_truthy(calls[1]:find("TABLE_NAME = 'users'", 1, true))
+  end)
+end)

@@ -80,6 +80,10 @@ end
 ---------------------------------------------------------------------------
 
 local function build_pk_query(dialect, table_name, db, schema)
+  table_name = util.named(table_name)
+  if not table_name then return nil end
+  db = util.named(db)
+  schema = util.named(schema)
   local template = METADATA_QUERIES.primary_keys[dialect]
   if not template then return nil end
   local safe_table = table_name:gsub("'", "''")
@@ -112,6 +116,9 @@ local function build_pk_query(dialect, table_name, db, schema)
 end
 
 local function build_enum_query(dialect, table_name, db)
+  table_name = util.named(table_name)
+  if not table_name then return nil end
+  db = util.named(db)
   local template = METADATA_QUERIES.enums[dialect]
   if not template then return nil end
   local safe_table = table_name:gsub("'", "''")
@@ -191,8 +198,11 @@ local function parse_pk_results(body, dialect)
     if type(res.rows) == "table" then
       for _, row in ipairs(res.rows) do
         if type(row) ~= "table" then goto continue end
-        local col_name = tostring(row[1] or "")
-        if col_name ~= "" then
+        -- `row[1] or ""` keeps a decoded null (truthy userdata), so the
+        -- metadata key became the literal "vim.NIL" and never matched the
+        -- column — a silent loss of PK/default info rather than a raise.
+        local col_name = util.named(row[1])
+        if col_name then
           local entry = meta[col_name] or {}
           local col_default = row[2]
           if col_default ~= vim.NIL and col_default ~= nil then
@@ -229,8 +239,8 @@ local function parse_mysql_enum_body(body)
     if type(res.rows) == "table" then
       for _, row in ipairs(res.rows) do
         if type(row) ~= "table" then goto continue end
-        local col_name = tostring(row[1] or "")
-        local col_type = tostring(row[2] or "")
+        local col_name = util.named(row[1])
+        local col_type = util.named(row[2]) or ""
         local values = {}
         -- Doubled-quote aware: enum('a''b','c') holds TWO labels, and the
         -- flat '([^']*)' pattern split the first into a | b — the picker
@@ -258,7 +268,7 @@ local function parse_mysql_enum_body(body)
           table.insert(values, table.concat(buf))
           i = j + 1
         end
-        if col_name ~= "" and #values > 0 then
+        if col_name and #values > 0 then
           meta[col_name] = values
         end
         ::continue::
@@ -278,9 +288,9 @@ local function parse_postgres_enum_body(body)
     if type(res.rows) == "table" then
       for _, row in ipairs(res.rows) do
         if type(row) ~= "table" then goto continue end
-        local type_name = tostring(row[1] or "")
-        local enum_value = tostring(row[2] or "")
-        if type_name ~= "" and enum_value ~= "" then
+        local type_name = util.named(row[1])
+        local enum_value = util.named(row[2])
+        if type_name and enum_value then
           local key = type_name:lower()
           meta[key] = meta[key] or {}
           table.insert(meta[key], enum_value)
@@ -328,20 +338,25 @@ end
 function M.ensure_primary_key(tab)
   if not tab or not tab.layout then return end
   local layout = tab.layout
-  local table_name = layout.table_name
-  if not table_name or table_name == "" then return end
+  -- Every field here is decoded wire data or copied from it (see
+  -- format.plan_resultset_layout). `x or ""` keeps a truthy vim.NIL and lets
+  -- a number/table through, and the name then reached `:gsub`/`..` unguarded
+  -- — aborting every cell edit and commit with an editor error.
+  local table_name = util.named(layout.table_name)
+  if not table_name then return end
 
   local sql_state = get_state()
-  local connection = layout._conn_name
-      or (sql_state.context and sql_state.context.connection) or ""
-  local database = layout._database or layout.database or ""
+  local connection = util.named(layout._conn_name)
+      or util.named(sql_state.context and sql_state.context.connection) or ""
+  local database = util.named(layout._database) or util.named(layout.database) or ""
   if database == "" and sql_state.context then
-    database = sql_state.context.database or ""
+    database = util.named(sql_state.context.database) or ""
   end
   if connection == "" then return end
+  local schema = util.named(layout.schema)
   -- Schema in the key: app.users and public.users are different tables with
   -- different keys; the bare-name key served one's metadata to the other.
-  local cache_key = connection .. ":" .. database .. ":" .. (layout.schema or "") .. ":" .. table_name
+  local cache_key = connection .. ":" .. database .. ":" .. (schema or "") .. ":" .. table_name
   local cached = meta_cache[cache_key]
   if cached then
     apply_column_meta(layout, cached.columns, cached.enums)
@@ -356,15 +371,16 @@ function M.ensure_primary_key(tab)
     end
   end
 
-  local dialect = layout.dialect or ""
+  local dialect = util.named(layout.dialect) or ""
   local db = database
-  if (not db or db == "") and layout.connection then
+  local layout_connection = util.named(layout.connection)
+  if db == "" and layout_connection then
     -- Strip the query string first: `…/shop?ssl-mode=REQUIRED` answered nil
     -- and the mysql PK query then ran UNSCOPED across every database.
-    db = layout.connection:gsub("[?#].*$", ""):match("/([^/]+)$")
+    db = layout_connection:gsub("[?#].*$", ""):match("/([^/]+)$")
   end
 
-  local pk_query = build_pk_query(dialect, table_name, db, layout.schema)
+  local pk_query = build_pk_query(dialect, table_name, db, schema)
   if not pk_query then
     return
   end
