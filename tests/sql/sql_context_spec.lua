@@ -137,6 +137,13 @@ describe("context resolve_context", function()
     local ctx = context.resolve_context(buf, 4)
     assert.equals("analytics", ctx.connection)
   end)
+
+  it("re-reads the header after an edit invalidates the per-buffer scan", function()
+    local buf = make_buf({ "-- @database blog", "select 1" })
+    assert.equals("blog", context.resolve_context(buf, 2).database)
+    vim.api.nvim_buf_set_lines(buf, 0, 1, false, { "-- @database archive" })
+    assert.equals("archive", context.resolve_context(buf, 2).database)
+  end)
 end)
 
 describe("context get_status_text", function()

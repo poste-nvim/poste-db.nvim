@@ -53,13 +53,52 @@ end
 --- like semantic_diagnostics resolve it once per statement — so the result
 --- is cached per buffer|changedtick|line. Cache hits return a fresh copy:
 --- callers may mutate the returned table. Bulk-evicted past a bound; a dead
---- buffer's keys simply never hit again.
+--- buffer's keys simply never hit again. The lines + header defaults (both
+--- independent of the cursor line) are cached separately for the same
+--- buffer|changedtick, so a dozen statements no longer re-read the whole
+--- buffer a dozen times.
 --- @param buf number|nil Buffer handle (default: current buffer)
 --- @param limit_line number|nil Line to resolve at (default: cursor)
 --- @return table context { connection = string|nil, database = string|nil }
 local _resolve_cache = {}
 local _resolve_cache_n = 0
 local _RESOLVE_CACHE_MAX = 64
+local _scan_cache = {}
+local _scan_cache_n = 0
+local _SCAN_CACHE_MAX = 8
+
+--- Read `buf` and resolve its file-header defaults, reusing the result while
+--- the changedtick is unchanged. Every statement in a file shares it.
+--- @return table|nil { lines = string[], connection = string|nil, database = string|nil }
+local function scan_buffer(buf, tick)
+  local key = buf .. "|" .. tostring(tick)
+  local hit = _scan_cache[key]
+  if hit then return hit end
+
+  local all_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local connection = nil
+  local database = nil
+  local header_depth = 0
+  for _, line in ipairs(all_lines) do
+    if const.is_section_marker(line) then break end
+    if header_depth == 0 then
+      local conn_match = const.directive_value(line, const.DIRECTIVE_CONNECTION)
+      if conn_match then connection = conn_match end
+      local db_match = const.directive_value(line, const.DIRECTIVE_DATABASE)
+      if db_match then database = db_match end
+    end
+    header_depth = lex.block_comment_depth_after(line, header_depth)
+  end
+
+  local scan = { lines = all_lines, connection = connection, database = database }
+  _scan_cache[key] = scan
+  _scan_cache_n = _scan_cache_n + 1
+  if _scan_cache_n > _SCAN_CACHE_MAX then
+    _scan_cache = {}
+    _scan_cache_n = 0
+  end
+  return scan
+end
 
 function M.resolve_context(buf, limit_line)
   buf = buf or vim.api.nvim_get_current_buf()
@@ -74,28 +113,30 @@ function M.resolve_context(buf, limit_line)
     end
   end
 
-  -- Phase 1: Scan file header (before first ###) for global defaults
-  local connection = nil
-  local database = nil
-  local all_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  local header_depth = 0
-  for i, line in ipairs(all_lines) do
-    if const.is_section_marker(line) then break end
-    if header_depth == 0 then
-      local conn_match = const.directive_value(line, const.DIRECTIVE_CONNECTION)
-      if conn_match then connection = conn_match end
-      local db_match = const.directive_value(line, const.DIRECTIVE_DATABASE)
-      if db_match then database = db_match end
+  -- Phase 1: file header (before first ###) supplies the global defaults.
+  local scan = ok_tick and scan_buffer(buf, tick) or nil
+  local all_lines = scan and scan.lines or vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local connection = scan and scan.connection or nil
+  local database = scan and scan.database or nil
+  if not scan then
+    local header_depth = 0
+    for _, line in ipairs(all_lines) do
+      if const.is_section_marker(line) then break end
+      if header_depth == 0 then
+        local conn_match = const.directive_value(line, const.DIRECTIVE_CONNECTION)
+        if conn_match then connection = conn_match end
+        local db_match = const.directive_value(line, const.DIRECTIVE_DATABASE)
+        if db_match then database = db_match end
+      end
+      header_depth = lex.block_comment_depth_after(line, header_depth)
     end
-    header_depth = lex.block_comment_depth_after(line, header_depth)
   end
 
   -- Phase 2: Scan cursor's ### block for USE statements and block-level overrides
   local block_start = lex.find_block_for_line(all_lines, cursor_line)
-  local block_lines = vim.api.nvim_buf_get_lines(buf, block_start - 1, cursor_line, false)
-
   local block_depth = 0
-  for i, line in ipairs(block_lines) do
+  for i = block_start, math.min(cursor_line, #all_lines) do
+    local line = all_lines[i]
     if block_depth == 0 then
       local conn_match = const.directive_value(line, const.DIRECTIVE_CONNECTION)
       if conn_match then connection = conn_match end
