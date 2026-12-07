@@ -724,3 +724,19 @@ describe("format non-table column elements", function()
     end
   end)
 end)
+
+-- The null guard covered `"rows": null`, but a driver replying `"rows": 42`
+-- still reached `#rows` in the planner and dropped every tab of the batch.
+describe("format non-table row lists", function()
+  it("plans a result whose rows field is a scalar", function()
+    for _, rows in ipairs({ 42, "x", true, vim.NIL }) do
+      local layout = sql_format.plan_resultset_layout({
+        type = "resultset",
+        results = { { columns = { { name = "a" } }, rows = rows } },
+      })
+      assert.is_not_nil(layout, tostring(rows))
+      assert.are.equal(0, layout.original_row_count)
+      assert.is_true(#sql_format.render_page(layout, 1, 10) > 0)
+    end
+  end)
+end)

@@ -735,8 +735,7 @@ function M.plan_resultset_layout(data)
   -- them and `#results` raises on a userdata — same armor the conn/db/dialect
   -- fields below wear. The production binary sends `[]` or omits the key, but
   -- the envelope has already been seen carrying explicit nulls.
-  local results = data.results
-  if util.is_null(results) then results = {} end
+  local results = util.list(data.results)
   if #results == 0 then return nil end
   local res = util.result_entry(results[1])
   -- Normalize each column element once, at the layout seam: a decoded
@@ -747,8 +746,10 @@ function M.plan_resultset_layout(data)
   for _, raw_col in ipairs(util.list(res.columns)) do
     columns[#columns + 1] = util.result_entry(raw_col)
   end
-  local rows = res.rows
-  if util.is_null(rows) then rows = {} end
+  -- util.list, not `is_null` + `or {}`: a non-table (a driver replying
+  -- `"rows": 42` or `"rows": "x"`) would reach `#rows` and take the panel
+  -- down the same way the null did.
+  local rows = util.list(res.rows)
 
   if #columns == 0 then return nil end
 
