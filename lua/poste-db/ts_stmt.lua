@@ -22,15 +22,29 @@ function M.check_parser()
   return parser_ok and parser ~= nil
 end
 
---- Get a Tree-sitter parser for the given buffer, or nil.
+--- Get a Tree-sitter SQL parser for `buf`, or nil when tree-sitter-sql is
+--- unavailable. This module, semantic_diagnostics, dml_guard and syntax each
+--- used to open with their own copy of this pcall guard chain.
 --- @param buf number
 --- @return table|nil
-local function get_parser(buf)
+function M.parser(buf)
   local ok, parser = pcall(vim.treesitter.get_parser, buf, "sql")
   if ok and parser then
     return parser
   end
   return nil
+end
+
+--- Parse `buf` and return its root node, or nil when the parser is missing
+--- or the parse fails. The second half of the same guard chain.
+--- @param buf number
+--- @return TSNode|nil
+function M.root(buf)
+  local parser = M.parser(buf)
+  if not parser then return nil end
+  local ok, trees = pcall(parser.parse, parser)
+  if not ok or not trees or #trees == 0 then return nil end
+  return trees[1]:root()
 end
 
 --- Text of a TSNode ("" when unavailable).
@@ -379,13 +393,8 @@ end
 --- Mirrors the nodes find_stmt_span used to walk live (statement,
 --- transaction, ERROR). Returns nil when the parser is unavailable.
 local function build_span_list(buf)
-  local parser = get_parser(buf)
-  if not parser then return nil end
-
-  local ok, trees = pcall(parser.parse, parser)
-  if not ok or not trees or #trees == 0 then return nil end
-
-  local root = trees[1]:root()
+  local root = M.root(buf)
+  if not root then return nil end
   local spans = {}
   for child in root:iter_children() do
     local t = child:type()
@@ -463,13 +472,8 @@ end
 --- @param end_line number  1-based
 --- @return number[]|nil  1-based statement start lines
 function M.find_all_stmt_lines(buf, start_line, end_line)
-  local parser = get_parser(buf)
-  if not parser then return nil end
-
-  local ok, trees = pcall(parser.parse, parser)
-  if not ok or not trees or #trees == 0 then return nil end
-
-  local root = trees[1]:root()
+  local root = M.root(buf)
+  if not root then return nil end
   local buf_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local stmts = get_top_level_stmts(root, buf)
   local result = {}
@@ -509,13 +513,8 @@ end
 ---   dialect-specific filters. nil keeps all errors.
 --- @return {lnum: number, col: number, end_lnum: number, end_col: number, text: string}[]
 function M.find_error_nodes(buf, dialect)
-  local parser = get_parser(buf)
-  if not parser then return {} end
-
-  local ok, trees = pcall(parser.parse, parser)
-  if not ok or not trees or #trees == 0 then return {} end
-
-  local root = trees[1]:root()
+  local root = M.root(buf)
+  if not root then return {} end
   local errors = {}
 
   local query = vim.treesitter.query.parse("sql", "(ERROR) @err")

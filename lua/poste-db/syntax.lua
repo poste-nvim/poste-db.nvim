@@ -79,21 +79,6 @@ local function get_dialect(buf)
   return dialect_mod.dialect_for_buf(buf)
 end
 
---- Parse `buf` as SQL and return its root node, or nil when tree-sitter-sql
---- is unavailable or the parse fails. Both re-highlight passes below opened
---- with their own copy of this five-line guard chain.
---- @param buf number  buffer handle
---- @return TSNode|nil
-local function sql_root(buf)
-  local ok_lang, lang = pcall(vim.treesitter.language.get_lang, "sql")
-  if not (ok_lang and lang) then return nil end
-  local ok_parse, parser = pcall(vim.treesitter.get_parser, buf, "sql")
-  if not ok_parse or not parser then return nil end
-  local ok_trees, trees = pcall(parser.parse, parser)
-  if not ok_trees or not trees or #trees == 0 then return nil end
-  return trees[1]:root()
-end
-
 --- tree-sitter-sql splits digit-leading identifiers (`123_abc`) into
 --- ERROR[123] + identifier[_abc]; the ERROR fragment inherits nvim-treesitter's
 --- @error color while `_abc` renders as a table name (@type). For MySQL/MariaDB
@@ -115,7 +100,7 @@ function M.highlight_digit_prefix_fragments(buf, dialect)
   dialect = dialect or get_dialect(buf)
   if dialect ~= "mysql" and dialect ~= "mariadb" then return end
 
-  local root = sql_root(buf)
+  local root = ts_stmt.root(buf)
   if not root then return end
 
   local hl = "@type"
@@ -359,7 +344,7 @@ function M.highlight_known_error_constructs(buf, dialect)
   if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   vim.api.nvim_buf_clear_namespace(buf, ERROR_CONSTRUCT_NS, 0, -1)
 
-  local root = sql_root(buf)
+  local root = ts_stmt.root(buf)
   if not root then return end
 
   local stack = { root }

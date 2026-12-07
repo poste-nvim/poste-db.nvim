@@ -13,6 +13,7 @@
 --- without a parser; TSNode subtrees are converted at the parse boundary.
 
 local util = require("poste-db.util")
+local ts_stmt = require("poste-db.ts_stmt")
 
 local M = {}
 
@@ -127,23 +128,15 @@ local function to_plain(node, depth)
   return plain
 end
 
-local function get_parser(buf)
-  local ok, parser = pcall(vim.treesitter.get_parser, buf, "sql")
-  if ok and parser then return parser end
-  return nil
-end
-
 --- Compute unfiltered DML statements in a buffer (0-based ranges, diagnostics
 --- ready). Empty when tree-sitter-sql is unavailable or nothing is risky.
 --- @param buf number
 --- @return table[] each entry: { kind, lnum, col, end_lnum, end_col }
 function M.compute(buf)
   local hits = {}
-  local parser = get_parser(buf)
-  if not parser then return hits end
-  local ok, trees = pcall(parser.parse, parser)
-  if not ok or not trees or #trees == 0 then return hits end
-  for _, stmt in ipairs(container_tsnodes(trees[1]:root())) do
+  local root = ts_stmt.root(buf)
+  if not root then return hits end
+  for _, stmt in ipairs(container_tsnodes(root)) do
     local kind = M.missing_where(to_plain(stmt))
     if kind then
       local s, sc, e, ec = stmt:range()
@@ -436,18 +429,15 @@ function M.scan_text(sql)
   end
   local buf = vim.api.nvim_create_buf(false, true)
   pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, vim.split(sql, "\n", { plain = true }))
-  local parser = get_parser(buf)
-  if parser then
-    local ok, trees = pcall(parser.parse, parser)
-    if ok and trees and #trees > 0 then
-      for _, stmt in ipairs(container_tsnodes(trees[1]:root())) do
-        local kind = M.missing_where(to_plain(stmt))
-        if kind then
-          add({
-            kind = kind,
-            snippet = M.snippet(vim.treesitter.get_node_text(stmt, buf)),
-          })
-        end
+  local root = ts_stmt.root(buf)
+  if root then
+    for _, stmt in ipairs(container_tsnodes(root)) do
+      local kind = M.missing_where(to_plain(stmt))
+      if kind then
+        add({
+          kind = kind,
+          snippet = M.snippet(vim.treesitter.get_node_text(stmt, buf)),
+        })
       end
     end
   end

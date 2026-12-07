@@ -12,6 +12,7 @@ local connections = require("poste-db.connections")
 local state = require("poste-db.state")
 local const = require("poste-db.constants")
 local util = require("poste-db.util")
+local ts_stmt = require("poste-db.ts_stmt")
 
 local M = {}
 
@@ -31,12 +32,6 @@ local function check_parser()
   return ok and lang ~= nil
 end
 
-local function get_parser(buf)
-  local ok, parser = pcall(vim.treesitter.get_parser, buf, "sql")
-  if ok and parser then return parser end
-  return nil
-end
-
 --- Top-level nodes that carry a statement. The grammar closes a `statement`
 --- only once the syntax is complete, so a half-written statement is left as a
 --- root-level ERROR instead: `UPDATE users SET ▮ WHERE ;` parses as one ERROR
@@ -46,11 +41,8 @@ end
 --- while the statement is being typed -- `ts_stmt` treats them as statements
 --- for the same reason.
 local function get_statement_nodes(buf)
-  local parser = get_parser(buf)
-  if not parser then return nil end
-  local ok, trees = pcall(parser.parse, parser)
-  if not ok or not trees or #trees == 0 then return nil end
-  local root = trees[1]:root()
+  local root = ts_stmt.root(buf)
+  if not root then return nil end
   local stmts = {}
   for child in root:iter_children() do
     local t = child:type()
