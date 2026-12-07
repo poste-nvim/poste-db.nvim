@@ -23,6 +23,35 @@ local function split_lines(s)
   return lines
 end
 
+--- Make a decoded cell safe to put in a buffer line. Newlines become the
+--- visible ⏎ marker (nvim_buf_set_lines rejects embedded newlines), and other
+--- control bytes become their Unicode Control Pictures glyph (TAB -> ␉,
+--- ESC -> ␛). Measuring alone is not enough: `display_width` charges a TAB
+--- 8 cells, but the buffer still paints it by tab stop, so the line measured
+--- 19 cells while the rendered row was 13 — every border after it broke, and
+--- the stored byte offsets no longer pointed at the painted cell.
+--- LuaJIT has no global `utf8` table, so the glyph is encoded here: U+2400
+--- through U+2421 are three-byte UTF-8 sequences.
+local CONTROL_PICTURES = {}
+for b = 1, 31 do
+  if b ~= 10 and b ~= 13 then
+    local cp = 0x2400 + b
+    CONTROL_PICTURES[string.char(b)] = string.char(
+      0xE0 + math.floor(cp / 0x1000),
+      0x80 + math.floor(cp / 0x40) % 0x40,
+      0x80 + cp % 0x40)
+  end
+end
+CONTROL_PICTURES["\127"] = "\226\144\161" -- U+2421 ␡
+
+local function flatten_control_bytes(s)
+  local crlf = "⏎"
+  s = s:gsub("\r\n", crlf)
+  s = s:gsub("[\r\n]", crlf)
+  s = s:gsub("[\1-\8\9\11\12\14-\31\127]", CONTROL_PICTURES)
+  return s
+end
+
 --- Calculate display width of a string. strdisplaywidth() alone under-counts
 --- Devanagari/Indic spacing marks (vim folds them to 0, the terminal paints
 --- them) — width.display_width() corrects that; see lua/poste-db/width.lua.
@@ -125,9 +154,25 @@ local function format_datetime_local(s)
   if tz_tail ~= "Z" then
     local sign, oh, om = tz_tail:match("^([%+%-])(%d%d):(%d%d)$")
     if sign then
+      -- A real offset is at most ±23:59. `os.time` would happily normalize
+      -- `+99:99` into a different day, silently showing an instant the value
+      -- never named.
+      if tonumber(oh) > 23 or tonumber(om) > 59 then return s end
       tz_off = tonumber(oh) * 3600 + tonumber(om) * 60
       if sign == "-" then tz_off = -tz_off end
     end
+  end
+  -- Validate before `os.time`: it normalizes overflow instead of rejecting it,
+  -- so `2026-02-30` rendered as March 2 (`2026-13-01` as 2027-01-01) — a
+  -- silently different instant from the one the cell holds. A leap day is real
+  -- only in a leap year; rendering the original text is more honest than
+  -- inventing another date.
+  local mi_i, sec_i = tonumber(mi), tonumber(sec)
+  local mo_i, d_i, h_i, y_i = tonumber(mo), tonumber(d), tonumber(h), tonumber(y)
+  local leap = (y_i % 4 == 0 and y_i % 100 ~= 0) or y_i % 400 == 0
+  local days = ({ 31, leap and 29 or 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 })[mo_i]
+  if not days or d_i < 1 or d_i > days or h_i > 23 or mi_i > 59 or sec_i > 59 then
+    return s
   end
   -- `os.time(fields)` reads the fields as LOCAL time, so it returns the epoch
   -- of "this wall clock as this machine spells it", which is `off` seconds
@@ -256,9 +301,9 @@ local function cell_to_string(val, col)
   if type(ctype) == "string" and ctype:upper():match("TIME") then
     s = format_datetime_local(s)
   end
-  -- Replace newlines with a visual indicator so nvim_buf_set_lines doesn't break
-  s = s:gsub("\r\n", "⏎"):gsub("\n", "⏎"):gsub("\r", "⏎")
-  return s
+  -- Newlines and other control bytes need a visible, width-stable spelling:
+  -- the same reason `cell_text` applies this to header names.
+  return flatten_control_bytes(s)
 end
 --- One cell-to-text rule, shared beyond the renderer: the AI's result-set
 --- payload used to re-derive it with plain tostring, sending the model
@@ -532,8 +577,9 @@ local function cell_text(v)
   -- The last gate before nvim_buf_set_lines: a raw newline here is the
   -- "replacement string contains newlines" raise that drops the whole
   -- panel. cell_to_string flattens ordinary cells, but its __expr: branch
-  -- returns early and header names never pass through it at all.
-  return (s:gsub("\r\n", "⏎"):gsub("\n", "⏎"):gsub("\r", "⏎"))
+  -- returns early and header names never pass through it at all. Other
+  -- control bytes (TAB above all) must also leave here as one painted cell.
+  return flatten_control_bytes(s)
 end
 
 local function data_row(cells, widths, numeric_cols)
@@ -627,9 +673,13 @@ end
 --- @return string[] lines Lines to display in the buffer
 --- @return DatasetMeta meta Metadata for cell navigation
 function M.format_dataset(r)
-  local ok, data = pcall(vim.json.decode, r.body)
+  -- A response with no body, or an explicit `"body": null` (truthy vim.NIL),
+  -- reaches this seam from several callers that only pcall the work after it.
+  -- Normalize the body here so the fallback never concatenates the userdata.
+  local body = type(r) == "table" and type(r.body) == "string" and r.body or nil
+  local ok, data = pcall(vim.json.decode, body or "")
   if not ok or type(data) ~= "table" then
-    return split_lines(r.body or "(empty)"), {}
+    return split_lines(body or "(empty)"), {}
   end
 
   local rtype = data.type or "unknown"
@@ -658,8 +708,9 @@ function M.format_dataset(r)
     -- An explicit JSON null decodes to the truthy vim.NIL; `or {}` keeps it
     -- and `ipairs` then raises, dropping the whole response (same armor
     -- plan_resultset_layout already applies).
-    local results = data.results
-    if util.is_null(results) then results = {} end
+    -- `util.list`, not the null-only guard: a scalar (`"results": 42`) is
+    -- equally un-listable and `ipairs` would raise inside an unpcall'd seam.
+    local results = util.list(data.results)
     for i, raw_res in ipairs(results) do
       -- A non-table element (`results: [null]` / `[42]`) would raise on the
       -- `verdict.classify` read below; treat it as an empty clean result.
@@ -713,7 +764,10 @@ function M.format_dataset(r)
     end
     local lines, meta = M.render_page(layout, 1, dataset.default_page_size)
     meta.total_rows = layout.total_rows
-    meta.table_name = data.table_name
+    -- `layout.table_name` is the normalized one (nil for null/non-string);
+    -- copying the raw field back re-introduced the truthy vim.NIL that
+    -- nav_raw's "%s" and nav_ui's tab label rendered as "vim.NIL".
+    meta.table_name = layout.table_name
     if layout.translated_sql then
       append_translated_footnote(lines, layout)
     end
@@ -760,6 +814,9 @@ function M.plan_resultset_layout(data)
   -- out-of-range literal (`1e999`) decodes to `math.huge`: the width became
   -- `inf` and `string.rep` raised "not enough memory" while rendering the
   -- panel. A count is a finite whole number or it is just the row list.
+  -- `util.finite_number` also clamps past 2^53 now; keep the count itself
+  -- (pagination promises the server's rows) but never derive a gutter wider
+  -- than 17 digits from it.
   local total_rows = util.finite_number(data.total_rows, #rows)
   total_rows = math.max(0, math.floor(total_rows))
   local row_num_width = math.max(1, math.floor(math.log10(math.max(1, total_rows))) + 1)
@@ -808,7 +865,10 @@ function M.plan_resultset_layout(data)
     connection = conn,
     database = db,
     dialect = dialect,
-    table_name = data.table_name,
+    -- A JSON null is truthy userdata and reached nav_raw's "Raw Mode — %s"
+    -- / nav_ui's tab label as the literal text. A number is a name-shaped
+    -- value the UI can display; `util.named` keeps only strings.
+    table_name = util.named(data.table_name),
   }
 end
 

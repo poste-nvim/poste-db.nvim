@@ -78,6 +78,22 @@ describe("format format_datetime_local", function()
     assert.is_true(out == "1900-01-01T00:00:00Z"
       or (wall ~= -1 and out == os.date("%Y-%m-%d %H:%M:%S", wall + utc_offset())), out)
   end)
+
+  it("leaves impossible calendar fields as written instead of normalizing them", function()
+    -- os.time normalizes overflow: Feb 30 rendered as March 2 and month 13
+    -- became the next January, so the panel showed an instant the value never
+    -- named. Returning the original text keeps the value honest.
+    assert.equals("2026-02-30T12:00:00Z", dt("2026-02-30T12:00:00Z"))
+    assert.equals("2026-13-01T12:00:00Z", dt("2026-13-01T12:00:00Z"))
+    assert.equals("2026-02-29T00:00:00Z", dt("2026-02-29T00:00:00Z"))
+    assert.equals("2026-01-01T12:00:00+99:99", dt("2026-01-01T12:00:00+99:99"))
+  end)
+
+  it("still converts a real leap day", function()
+    local fields = { year = 2024, month = 2, day = 29, hour = 0, min = 0, sec = 0 }
+    local epoch_utc = os.time(fields) + utc_offset()
+    assert.equals(os.date("%Y-%m-%d %H:%M:%S", epoch_utc), dt("2024-02-29T00:00:00Z"))
+  end)
 end)
 
 describe("format translated-SQL footnote", function()
@@ -585,6 +601,46 @@ describe("format_dataset on a response that is not shaped like one", function()
       } } }) })
       assert.truthy(#lines >= 4)
     end
+  end)
+
+  it("treats a scalar results field as an empty list", function()
+    -- The null-only guard let `"results": 42` through and ipairs raised.
+    local lines = sql_format.format_dataset({ body = vim.json.encode({
+      type = "affected", results = 42,
+    }) })
+    assert.truthy(table.concat(lines, "\n"):find("Query OK") == nil)
+  end)
+
+  it("renders a missing or null body as empty instead of raising", function()
+    assert.same({ "(empty)" }, sql_format.format_dataset(nil))
+    assert.same({ "(empty)" }, sql_format.format_dataset({ body = vim.NIL }))
+  end)
+
+  it("does not copy a null table name into the metadata", function()
+    local _, meta = sql_format.format_dataset({ body = rs({ table_name = vim.NIL }) })
+    assert.is_nil(meta.table_name)
+  end)
+
+  it("renders a tab as one painted cell so the borders stay aligned", function()
+    -- display_width charges TAB 8 cells, but the buffer paints a tab stop:
+    -- the row measured 19 while it rendered 13, breaking every border.
+    local lines = sql_format.format_dataset({ body = rs({ results = { {
+      columns = { { name = "a" } }, rows = { { "x\ty" } },
+    } } }) })
+    for _, line in ipairs(lines) do
+      assert.equals(width.display_width(lines[1]), width.display_width(line), line)
+      assert.is_nil(line:find("\t", 1, true), "a raw tab must not reach the buffer")
+    end
+  end)
+
+  it("does not derive a huge gutter from an absurd total_rows", function()
+    -- 1e300 is finite, so finite_number kept it; log10 then asked for a
+    -- 301-digit row number and the border grew to 900+ bytes.
+    local layout = sql_format.plan_resultset_layout({
+      total_rows = 1e300,
+      results = { { columns = { { name = "a" } }, rows = { { 1 } } } },
+    })
+    assert.is_true(layout.row_num_width <= 20, "gutter width " .. layout.row_num_width)
   end)
 end)
 
