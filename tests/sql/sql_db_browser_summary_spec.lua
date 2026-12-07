@@ -184,4 +184,32 @@ describe("copy_progress.show_paste_progress", function()
     local joined = table.concat(captured[1].lines, "\n")
     assert.truthy(joined:find("0/0", 1, true), "the bar line renders as 0/0")
   end)
+
+  it("marks a job that raises synchronously as failed and keeps the queue moving", function()
+    -- compose_trigger_sql can return nil + a reason, but any other job body
+    -- may still raise. Before the pcall the queue stopped at that job and the
+    -- dialog stayed open with its row forever "copying".
+    local cp = load_with_fake_dialog()
+    local ran_second = false
+    local start = cp.show_paste_progress(
+      { conn = "a", db = "db", dialect = "sqlite" },
+      { conn = "b", db = "db2", dialect = "sqlite" },
+      {
+        { label = "boom", work = function() error("cannot compose") end },
+        { label = "next", work = function(cb) ran_second = true; cb(true, "1", "1ms") end },
+      },
+      function() end)
+    start()
+
+    local saw_error = false
+    vim.wait(500, function()
+      for _, entry in ipairs(captured) do
+        local joined = table.concat(entry.lines, "\n")
+        if joined:find("✘ boom", 1, true) then saw_error = true end
+      end
+      return ran_second and saw_error
+    end)
+    assert.is_true(saw_error, "the raising job must render as failed")
+    assert.is_true(ran_second, "the queue must continue after a raising job")
+  end)
 end)

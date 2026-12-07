@@ -102,6 +102,27 @@ describe("db_browser catalog", function()
       assert.equals(
         "CREATE TRIGGER tg BEFORE DELETE ON t FOR EACH ROW EXECUTE FUNCTION f()", sql)
     end)
+
+    it("answers nil + a reason for a mysql row missing a part or carrying null", function()
+      -- The catalog row is decoded wire data; the concat used to raise inside
+      -- the paste job, where the progress queue had no pcall.
+      local sql, err = catalog.compose_trigger_sql("mysql", { name = "tg" })
+      assert.is_nil(sql)
+      assert.truthy(err)
+
+      sql, err = catalog.compose_trigger_sql("mysql", {
+        name = "tg", timing = vim.NIL, event_type = "INSERT",
+        table_name = "t1", stmt = "SET @x = 1",
+      })
+      assert.is_nil(sql)
+      assert.truthy(err)
+    end)
+
+    it("answers nil + a reason for a pg/sqlite row with no definition", function()
+      local sql, err = catalog.compose_trigger_sql("postgres", { name = "tg" })
+      assert.is_nil(sql)
+      assert.truthy(err)
+    end)
   end)
 
   describe("list_objects_sql / trigger_defs_sql / routine_names_sql", function()
