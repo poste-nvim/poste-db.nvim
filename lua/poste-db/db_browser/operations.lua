@@ -142,12 +142,14 @@ function M.show_ddl(node, context)
       journal_once("success", nil)
 
       vim.schedule(function()
-        local ddl = items[1].ddl or ""
-        if ddl == "" then
+        -- share introspect/ui's guard: a `"ddl": null` decodes to vim.NIL, and
+        -- `((vim.NIL) or "")` kept it before vim.split raised on the userdata
+        local ddl = items[1] and items[1].ddl
+        if type(ddl) ~= "string" or ddl == "" then
           notify.warn("DDL: empty result")
           return
         end
-        local lines = vim.split(ddl, "\n")
+        local lines = vim.split(ddl, "\n", { plain = true })
         local title = "DDL: " .. table_node.name
         require("poste-db.introspect").show_float(lines, title, "sql")
       end)
