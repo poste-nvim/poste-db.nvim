@@ -94,15 +94,26 @@ describe("connections get_search_dir", function()
   end)
 
   it("falls back to cwd on a pseudo buffer instead of its fake name", function()
-    -- poste://dataset / poste://db_browser / health:// carry a non-empty but
-    -- non-file name; the old buffer-name rule resolved the search root to
-    -- "poste:" / "health:" so the statusline and :checkhealth could read a
-    -- different connections.toml than the SQL file being edited.
+    -- poste://dataset / poste://db_browser / health:// carry a URI name; the
+    -- old buffer-name rule resolved the search root to "poste:" / "health:"
+    -- so the statusline and :checkhealth could read a different
+    -- connections.toml than the SQL file being edited.
     local buf = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_buf_set_name(buf, "poste://dataset")
     vim.api.nvim_set_option_value("buftype", "nofile", { buf = buf })
     vim.api.nvim_set_current_buf(buf)
     assert.equals(saved_cwd, connections.get_search_dir())
+  end)
+
+  it("derives the directory from an explicit buffer without switching to it", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(buf, "/tmp/poste-search/source.sql")
+    assert.equals("/tmp/poste-search", connections.get_search_dir(buf))
+    assert.equals(saved_cwd, connections.get_search_dir())
+  end)
+
+  it("falls back to cwd for an invalid buffer id", function()
+    assert.equals(saved_cwd, connections.get_search_dir(999999))
   end)
 end)
 

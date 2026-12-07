@@ -15,13 +15,9 @@ local M = {}
 local get_columns_from_node = require("poste-db.db_browser.ops_sql").get_columns_from_node
 
 --- The directory the connection's env.json / .env are searched from: the
---- source buffer's own directory when there is one, cwd otherwise.
+--- shared "real file buffer, else cwd" rule from connections.lua.
 local function get_search_dir(context)
-  if context.source_buf and vim.api.nvim_buf_is_valid(context.source_buf) then
-    local buf_name = vim.api.nvim_buf_get_name(context.source_buf)
-    if buf_name ~= "" then return vim.fn.fnamemodify(buf_name, ":p:h") end
-  end
-  return vim.fn.getcwd()
+  return require("poste-db.connections").get_search_dir(context.source_buf)
 end
 
 local function fetch_columns_async(node, context, callback)

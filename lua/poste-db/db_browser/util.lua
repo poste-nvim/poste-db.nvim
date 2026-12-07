@@ -29,12 +29,11 @@ function M.get_connection(node)
   return node.meta and node.meta.connection or sql_state.db_browser.connection
 end
 
+--- The search root for an operation launched from `source_buf`: same "real
+--- file buffer, else cwd" rule as connections.toml discovery, so a browser
+--- opened over another project's SQL file looks in that project.
 function M.get_search_dir(source_buf)
-  if source_buf and vim.api.nvim_buf_is_valid(source_buf) then
-    local buf_name = vim.api.nvim_buf_get_name(source_buf)
-    if buf_name ~= "" then return vim.fn.fnamemodify(buf_name, ":p:h") end
-  end
-  return vim.fn.getcwd()
+  return require("poste-db.connections").get_search_dir(source_buf)
 end
 
 function M.find_table_node(line_to_node, start_idx)

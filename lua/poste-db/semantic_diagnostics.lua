@@ -27,12 +27,6 @@ local _schema_epoch = 0
 local _updating = false
 local _schema_cache = {}
 
---- Check if Tree-sitter SQL parser is available.
-local function check_parser()
-  local ok, lang = pcall(vim.treesitter.language.get_lang, "sql")
-  return ok and lang ~= nil
-end
-
 --- Top-level nodes that carry a statement. The grammar closes a `statement`
 --- only once the syntax is complete, so a half-written statement is left as a
 --- root-level ERROR instead: `UPDATE users SET ▮ WHERE ;` parses as one ERROR
@@ -612,7 +606,7 @@ function M.update(buf)
     if not vim.api.nvim_buf_is_valid(buf) then _updating = false; return end
     local ft = vim.bo[buf].filetype
     if ft ~= "poste_sql" and ft ~= "poste_sqlite" and ft ~= "sql" then _updating = false; return end
-    if not check_parser() then _updating = false; return end
+    if not ts_stmt.check_parser() then _updating = false; return end
 
     local default_ctx = context.resolve_full_context(buf, vim.api.nvim_buf_line_count(buf))
     if not default_ctx.connection then _updating = false; return end
