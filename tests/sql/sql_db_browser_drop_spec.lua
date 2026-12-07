@@ -135,3 +135,79 @@ describe("db_browser ops_drop single-table drop", function()
     assert.equals(0, #refreshes)
   end)
 end)
+
+--- The batch confirm dialog is a fixed-size float capped at 26 rows with no
+--- scrolling. It used to append one line per table and clamp only the window
+--- height, so a large selection had its table list silently clipped: the
+--- header and the "N table(s)" count stayed visible, the names in between
+--- fell off the bottom, and `y` still dropped every one of them.
+describe("db_browser ops_drop batch confirm dialog", function()
+  local real_dialog = package.loaded["poste-db.dialog"]
+  local real_layout = package.loaded["poste-db.layout"]
+  local captured
+
+  local function table_nodes(n)
+    local nodes = {}
+    for i = 1, n do
+      nodes[i] = {
+        node_type = "table",
+        name = string.format("t%02d", i),
+        meta = { database = "blog", schema = "public", connection = "maria-dev", table_type = "BASE TABLE" },
+        parent = { node_type = "database", name = "blog" },
+      }
+    end
+    return nodes
+  end
+
+  before_each(function()
+    captured = nil
+    package.loaded["poste-db.dialog"] = {
+      open = function(opts)
+        return {
+          buf = vim.api.nvim_create_buf(false, true),
+          opts = opts,
+          close = function() end,
+          update = function(_, lines) captured = lines end,
+        }
+      end,
+    }
+    package.loaded["poste-db.layout"] = {
+      keymaps = function() return { lines = { "  y Drop  n Cancel" }, highlights = {} } end,
+    }
+    vim.keymap.set = function() end
+  end)
+
+  after_each(function()
+    package.loaded["poste-db.dialog"] = real_dialog
+    package.loaded["poste-db.layout"] = real_layout
+  end)
+
+  it("lists every table when the selection fits", function()
+    local selected = {}
+    for _, n in ipairs(table_nodes(5)) do selected[n] = true end
+    ops_drop.batch_drop_tables(selected, context())
+
+    for i = 1, 5 do
+      assert.is_truthy(
+        vim.tbl_contains(captured, string.format('    "public"."t%02d"', i)),
+        "table " .. i .. " must be listed"
+      )
+    end
+    assert.is_nil(vim.tbl_filter(function(l) return l:match("more") end, captured)[1])
+  end)
+
+  it("says how many names it omitted instead of clipping them", function()
+    local selected = {}
+    for _, n in ipairs(table_nodes(30)) do selected[n] = true end
+    ops_drop.batch_drop_tables(selected, context())
+
+    local overflow = vim.tbl_filter(function(l) return l:match("and %d+ more") end, captured)
+    assert.equals(1, #overflow, "an overflowing selection must disclose the omitted count")
+    -- The full count still has to be stated, or the dialog under-reports the
+    -- blast radius it is asking to confirm.
+    assert.is_truthy(vim.tbl_contains(captured, "  30 table(s) at maria-dev"))
+    -- Nothing may be pushed below the window: height is the 26-row cap and
+    -- the two border rows are not content.
+    assert.is_true(#captured <= 24, "the rendered lines must fit the capped window")
+  end)
+end)

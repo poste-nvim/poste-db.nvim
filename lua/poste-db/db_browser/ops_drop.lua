@@ -461,12 +461,32 @@ function M.batch_drop_tables(selected_nodes, context)
   local conn_label = items[1].conn
   local search_dir = get_search_dir(context)
 
+  -- The dialog is a fixed-size float with no scrolling, and the height below
+  -- is capped at 26, so a long selection had its table list silently clipped:
+  -- the window showed the header and the "N table(s)" count while the names in
+  -- between fell off the bottom, and `y` still dropped every one of them.
+  -- Keep the list inside the budget and say how many names are not shown.
+  local MAX_HEIGHT = 26
+  -- Interior rows are the height minus the two border rows; the fixed lines
+  -- are the header, the blank after it, the blank + count + blank footer and
+  -- the keymap line.
+  local FIXED_LINES = 6
+  local budget = math.max(1, MAX_HEIGHT - 2 - FIXED_LINES)
+
   local lines = {
     "  DANGER: This will permanently drop the following tables:",
     "",
   }
-  for _, it in ipairs(items) do
-    table.insert(lines, "    " .. it.label)
+  if #items > budget then
+    local shown = budget - 1
+    for i = 1, shown do
+      table.insert(lines, "    " .. items[i].label)
+    end
+    table.insert(lines, string.format("    ... and %d more", #items - shown))
+  else
+    for _, it in ipairs(items) do
+      table.insert(lines, "    " .. it.label)
+    end
   end
   table.insert(lines, "")
   table.insert(lines, string.format("  %d table(s) at %s", #items, conn_label))
@@ -479,7 +499,7 @@ function M.batch_drop_tables(selected_nodes, context)
   })
   table.insert(lines, km.lines[1])
   local height = #lines + 2
-  height = math.min(height, 26)
+  height = math.min(height, MAX_HEIGHT)
 
   local dialog = require("poste-db.dialog")
   local dlg = dialog.open({
