@@ -1,4 +1,6 @@
 --- Introspection --- shared helpers for DDL/column display formatting.
+local util = require("poste-db.util")
+
 local M = {}
 
 local LABEL_WIDTH = 10
@@ -69,7 +71,10 @@ function M.build_column_info_lines(table_name, col)
   end
   local lines = {
     "  Table:    " .. table_name,
-    "  Type:     " .. tostring(col.type or ""),
+    -- `col.type or ""` kept a decoded JSON null (vim.NIL is truthy) and the
+    -- line rendered "Type: vim.NIL". Guard the one shape that reaches here
+    -- from the binary; any other scalar still stringifies as before.
+    "  Type:     " .. (util.is_null(col.type) and "" or tostring(col.type)),
     "  Nullable: " .. tostring(col.nullable == true and "YES" or (col.nullable == false and "NO" or "?")),
     "  Default:  " .. default,
   }

@@ -111,4 +111,11 @@ describe("introspect helpers", function()
     })
     assert.equals("  Default:  false", lines[4])
   end)
+
+  -- `col.type or ""` kept the truthy vim.NIL of a decoded JSON null, so the
+  -- float rendered the literal text "Type: vim.NIL".
+  it("build_column_info_lines omits a null type", function()
+    local lines = helpers.build_column_info_lines("t", { type = vim.NIL })
+    assert.equals("  Type:     ", lines[2])
+  end)
 end)
