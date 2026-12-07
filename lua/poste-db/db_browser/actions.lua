@@ -520,8 +520,13 @@ function M.show_table_info(buf_line, context)
         return
       end
       core_util.clean_nil(parsed)
-      local items = parsed.items
-      if not items or #items == 0 then
+      -- Null/scalar `items` entries are not table-info rows; counting them
+      -- would render a panel of `?` placeholders.
+      local items = {}
+      for _, raw in ipairs(core_util.list(parsed.items)) do
+        if type(raw) == "table" then items[#items + 1] = raw end
+      end
+      if #items == 0 then
         vim.schedule(function()
           notify.warn("Table info: no data returned")
         end)

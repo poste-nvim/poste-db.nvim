@@ -126,10 +126,14 @@ function M.show_ddl(node, context)
         return
       end
 
-      local items = parsed.items
-      -- `"items": null` decodes to the truthy vim.NIL; `#items` then raises
-      -- inside this callback and neither the float nor the journal line ran.
-      if type(items) ~= "table" or #items == 0 then
+      -- `"items": null` decodes to the truthy vim.NIL; `[null]`/`[42]`
+      -- elements are not items. Both would otherwise reach `items[1].ddl`
+      -- (or journal a success for a row that carries nothing).
+      local items = {}
+      for _, raw in ipairs(core_util.list(parsed.items)) do
+        if type(raw) == "table" then items[#items + 1] = raw end
+      end
+      if #items == 0 then
         settled = true
         vim.schedule(function()
           notify.warn("DDL: no items in response")
@@ -144,7 +148,7 @@ function M.show_ddl(node, context)
       vim.schedule(function()
         -- share introspect/ui's guard: a `"ddl": null` decodes to vim.NIL, and
         -- `((vim.NIL) or "")` kept it before vim.split raised on the userdata
-        local ddl = items[1] and items[1].ddl
+        local ddl = items[1].ddl
         if type(ddl) ~= "string" or ddl == "" then
           notify.warn("DDL: empty result")
           return
