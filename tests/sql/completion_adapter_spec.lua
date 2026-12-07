@@ -56,3 +56,50 @@ describe("completion adapter", function()
     end)
   end)
 end)
+
+--- register.register() is the single definition of the poste_db provider.
+--- :PosteDbCmpReload used to inline the whole spec, so two places had to be
+--- kept in step for every field; it had already dropped `async = true` (latent,
+--- since the adapter defaults it to true).
+describe("completion register", function()
+  after_each(function()
+    package.loaded["blink.cmp"] = nil
+    package.loaded["poste-db.completion.adapter"] = nil
+    package.loaded["poste-db.completion.register"] = nil
+  end)
+
+  local function fresh_register()
+    package.loaded["poste-db.completion.adapter"] = nil
+    package.loaded["poste-db.completion.register"] = nil
+    return require("poste-db.completion.register")
+  end
+
+  it("reports false when blink.cmp is absent", function()
+    -- setup() keys its InsertEnter retry off this: register() raises nothing
+    -- when blink is missing, so a pcall around it was always true and the
+    -- retry was unreachable dead code.
+    assert.is_false(fresh_register().register())
+  end)
+
+  it("registers the async provider and both filetypes", function()
+    local sources, filetypes = {}, {}
+    plant_blink("blink.cmp", {
+      add_source_provider = function(name, spec) sources[#sources + 1] = { name = name, spec = spec } end,
+      add_filetype_source = function(ft, src) filetypes[#filetypes + 1] = { ft = ft, src = src } end,
+    })
+    assert.is_true(fresh_register().register())
+
+    assert.equals(1, #sources)
+    assert.equals("poste_db", sources[1].name)
+    assert.equals("poste-db.completion", sources[1].spec.module)
+    -- The inlined copy in :PosteDbCmpReload omitted `async`, which the adapter
+    -- defaults to true anyway — so that particular drift was latent, not a
+    -- live bug. Asserting it here keeps a future `async = false` in this one
+    -- place from being silently undone by a second copy.
+    assert.is_true(sources[1].spec.async)
+    assert.same(
+      { { ft = "poste_sql", src = "poste_db" }, { ft = "poste_sqlite", src = "poste_db" } },
+      filetypes
+    )
+  end)
+end)

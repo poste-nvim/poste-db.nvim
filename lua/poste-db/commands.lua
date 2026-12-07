@@ -146,15 +146,12 @@ function M.setup()
   vim.api.nvim_create_user_command("PosteDbCmpReload", function()
     package.loaded["poste-db.completion"] = nil
     require("poste-db.completion")
-    local adapter = require("poste-db.completion.adapter")
-    if not adapter.is_available() then
+    -- Registering is register.lua's job: this command used to inline the
+    -- whole provider spec, and the copy had already drifted (no `async`).
+    if not require("poste-db.completion.register").register() then
       vim.notify("blink.cmp not loaded, cannot re-register", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
       return
     end
-    adapter.register_source({ name = "poste_db", module = "poste-db.completion", label = "PosteDb",
-      score_offset = 1000, min_keyword_length = 0, should_show_items = true })
-    adapter.register_filetype("poste_sql", "poste_db")
-    adapter.register_filetype("poste_sqlite", "poste_db")
     vim.notify("SQL completion reloaded and re-registered with blink.cmp", vim.log.levels.INFO)
   end, { desc = "Reload SQL completion provider" })
 

@@ -63,16 +63,13 @@ function M.setup(opts)
     vim.notify("poste-db: Tree-sitter SQL parser not found (install nvim-treesitter, then :TSInstall sql). Falling back to the binary/Lua statement splitter; execution works without it.", vim.log.levels.WARN, { title = const.PLUGIN_TITLE })
   end
 
-  -- Capability test, not a pcall success test: register() returns early and
-  -- raises nothing when blink.cmp is absent, so `pcall(...)` was always true
-  -- and the InsertEnter retry below was unreachable. With blink.cmp lazy-loaded
-  -- after setup() (`:Lazy load`, a deferred plugin manager event) the poste_db
-  -- provider was then never registered at all.
-  local cmp_adapter_ok, cmp_adapter = pcall(require, "poste-db.completion.adapter")
-  local registered = false
-  if cmp_adapter_ok and cmp_adapter.is_available() then
-    registered = pcall(require("poste-db.completion.register").register)
-  end
+  -- Capability test, not a pcall success test: register() used to return early
+  -- and raise nothing when blink.cmp was absent, so `pcall(...)` was always
+  -- true and the InsertEnter retry below was unreachable. With blink.cmp
+  -- lazy-loaded after setup() (`:Lazy load`, a deferred plugin manager event)
+  -- the poste_db provider was then never registered at all. register() now
+  -- reports whether it registered anything.
+  local registered = require("poste-db.completion.register").register()
   if not registered then
     local group = vim.api.nvim_create_augroup("PosteDbCmpRegister", { clear = true })
     vim.api.nvim_create_autocmd("InsertEnter", { group = group, once = true, callback = function()
