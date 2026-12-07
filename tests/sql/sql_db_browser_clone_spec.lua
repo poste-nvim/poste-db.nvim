@@ -369,6 +369,35 @@ describe("db_browser copy check_response", function()
     assert.is_false(ok)
     assert.equals("Failed to parse DDL response", err)
   end)
+
+  -- check_response only validates the envelope; the copy readers index
+  -- `results[1]`, its columns/rows and each row. A decoded null or scalar at
+  -- any of those levels used to raise in the scheduled callback.
+  it("rejects malformed result shapes before the row loop", function()
+    local function expect_err(decoded)
+      local columns, rows, err = t.read_copyable_result(decoded, "t")
+      assert.is_nil(columns)
+      assert.is_nil(rows)
+      assert.truthy(err, "malformed result must name the problem")
+      return err
+    end
+    assert.truthy(expect_err({ results = vim.NIL }):find("No result", 1, true))
+    assert.truthy(expect_err({ results = { vim.NIL } }):find("No result", 1, true))
+    assert.truthy(expect_err({ results = { { columns = vim.NIL, rows = {} } } })
+      :find("No columns or rows", 1, true))
+    assert.truthy(expect_err({ results = { { columns = { { name = "a" } }, rows = 42 } } })
+      :find("No columns or rows", 1, true))
+    assert.truthy(expect_err({ results = { { columns = { vim.NIL }, rows = {} } } })
+      :find("Column 1", 1, true))
+    assert.truthy(expect_err({ results = { { columns = { { name = "a" } }, rows = { vim.NIL } } } })
+      :find("Row 1", 1, true))
+
+    local columns, rows, err = t.read_copyable_result(
+      { results = { { columns = { { name = "a" } }, rows = { { 1 } } } } }, "t")
+    assert.is_nil(err)
+    assert.equals("a", columns[1].name)
+    assert.same({ 1 }, rows[1])
+  end)
 end)
 
 --- The clone wizard's listing reads the same envelope as its writes, through

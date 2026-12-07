@@ -338,6 +338,40 @@ local function check_response(output, label, on_error)
   return true, decoded
 end
 
+--- Read the copyable SELECT result out of a `check_response` body.
+--- check_response validates the envelope but not the result's shape; a null
+--- list, a `[null]` element, a scalar rows field and a nameless column each
+--- raise in the caller (or silently produce a zero-row "successful" copy).
+--- @param decoded table  body from check_response
+--- @param table_name string  for the error text
+--- @return table|nil columns, table|nil rows, string|nil err
+local function read_copyable_result(decoded, table_name)
+  local r = util.result_entry(util.list(decoded and decoded.results)[1])
+  if next(r) == nil then
+    return nil, nil, "No result in SELECT response for " .. table_name
+  end
+  -- A missing/non-table `rows` is not an empty result: reading it as "0
+  -- rows" would report a successful copy of data the response never had.
+  if type(r.columns) ~= "table" or type(r.rows) ~= "table" then
+    return nil, nil, "No columns or rows in SELECT result for " .. table_name
+  end
+  local columns, rows = r.columns, r.rows
+  if #columns == 0 then
+    return nil, nil, "No columns or rows in SELECT result for " .. table_name
+  end
+  for idx, raw_col in ipairs(columns) do
+    if not util.named(util.result_entry(raw_col).name) then
+      return nil, nil, "Column " .. idx .. " has no name in SELECT result for " .. table_name
+    end
+  end
+  for idx, row in ipairs(rows) do
+    if type(row) ~= "table" then
+      return nil, nil, "Row " .. idx .. " is not an array in SELECT result for " .. table_name
+    end
+  end
+  return columns, rows, nil
+end
+
 local function copy_data_same_server(source, target, schema, table_name, target_table_name, on_done, on_error)
   local q = function(n) return quote(n, source.dialect) end
   local function tbl(name)
@@ -355,8 +389,10 @@ local function copy_data_same_server(source, target, schema, table_name, target_
     -- rows that were never inserted.
     local ok, decoded = check_response(insert_output, "INSERT of " .. table_name, on_error)
     if not ok then return end
-    local r = decoded.results and decoded.results[1]
-    if not r then
+    -- check_response validates the body but not `results`' shape; a null or
+    -- scalar list would raise on the index.
+    local r = util.result_entry(util.list(decoded.results)[1])
+    if next(r) == nil then
       on_error("No result in INSERT response for " .. table_name)
       return
     end
@@ -378,15 +414,9 @@ local function copy_data_cross_server(source, target, schema, table_name, target
     local ok, decoded = check_response(select_output, "SELECT", on_error)
     if not ok then return end
 
-    local r = decoded.results and decoded.results[1]
-    if not r then
-      on_error("No result in SELECT response for " .. table_name)
-      return
-    end
-    local columns = r.columns
-    local rows = r.rows
-    if not columns or not rows then
-      on_error("No columns or rows in SELECT result for " .. table_name)
+    local columns, rows, result_err = read_copyable_result(decoded, table_name)
+    if result_err then
+      on_error(result_err)
       return
     end
     if #rows == 0 then
@@ -428,8 +458,8 @@ local function copy_data_cross_server(source, target, schema, table_name, target
       run_sql_on_conn(target.conn, target.db, insert_sql, function(insert_output)
         local ok_insert, ins_decoded = check_response(insert_output, "INSERT", on_error)
         if not ok_insert then return end
-        local ins_row = ins_decoded.results and ins_decoded.results[1]
-        if ins_row then
+        local ins_row = util.result_entry(util.list(ins_decoded.results)[1])
+        if next(ins_row) ~= nil then
           total_elapsed = extract_elapsed(ins_row)
         end
         total_rows = total_rows + (end_idx - start_idx + 1)
@@ -769,6 +799,7 @@ M._test = {
   pick_clone_default = pick_clone_default,
   show_paste_progress = show_paste_progress,
   check_response = check_response,
+  read_copyable_result = read_copyable_result,
   introspect_ddl = introspect_ddl,
   MAX_NAME_BUMPS = MAX_NAME_BUMPS,
 }
