@@ -258,7 +258,16 @@ function M.ask_node(node)
   local db = meta.database
   if node.node_type == "table" and not db then
     local config = require("poste-db.connections").get_connection_config(conn)
-    if config then db = config.database or config.path end
+    if config then
+      -- A @mention's database segment is `[%w%-_]+`, so a sqlite file path
+      -- (`/tmp/app.db`) never matched and the chat silently fell back to a
+      -- file mention. SQLite's built-in database is `main`.
+      if config.dialect == "sqlite" then
+        db = "main"
+      else
+        db = config.database
+      end
+    end
   end
   local mention = nil
   if node.node_type == "table" and conn and db then

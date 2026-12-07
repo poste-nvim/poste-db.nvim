@@ -153,7 +153,7 @@ describe("poste-db.ai ask entry points", function()
       window.close()
     end)
 
-    it("uses the connection database for a sqlite table without meta.database", function()
+    it("names the sqlite main database for a table without meta.database", function()
       if not ai.available() then
         pending("poste-ai.nvim not on rtp")
         return
@@ -166,7 +166,8 @@ describe("poste-db.ai ask entry points", function()
       ai.ask_node({ node_type = "table", name = "users", meta = { connection = "local" } })
       connections.get_connection_config = saved_get
       local window = require("poste-ai.chat.window")
-      assert.truthy(window.input_text():find("@local/file:app.db/users "))
+      -- the old mention carried the file path, which mentions.match rejects.
+      assert.truthy(window.input_text():find("@local/main/users "))
       window.close()
     end)
 
