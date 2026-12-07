@@ -740,7 +740,7 @@ describe("session_conn cleanup_buf closes only emptied sessions", function()
   end)
 end)
 
-describe("session_conn database_from_url", function()
+describe("session_conn database_from_url query-string slashes", function()
   local dfu = require("poste-db.session_conn")._test.database_from_url
 
   -- The query string used to be stripped AFTER the last-slash search, so a

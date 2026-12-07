@@ -202,7 +202,7 @@ describe("statement_indicator boundary gutter", function()
   end)
 end)
 
-describe("statement_indicator boundary background", function()
+describe("statement_indicator boundary theme", function()
   local function get_bg()
     return vim.api.nvim_get_hl(0, { name = "PosteDbSqlBoundary" }).bg
   end
