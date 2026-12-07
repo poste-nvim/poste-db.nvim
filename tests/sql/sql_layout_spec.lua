@@ -99,6 +99,16 @@ describe("layout helpers", function()
     assert.equals(20, vim.fn.strdisplaywidth(bar))
   end)
 
+  it("progress survives a non-finite or absurd bar width", function()
+    -- `bar_width = 1e999` (a corrupt/hand-built caller) decoded to math.huge
+    -- and string.rep allocated until "table overflow"; a JSON-null current
+    -- reached the arithmetic. Both must read as a normal bar.
+    local ok, parts = pcall(layout.progress, 1, 2, { bar_width = 1e999 })
+    assert.is_true(ok)
+    assert.truthy(parts[1]:find("1/2 50%%"))
+    assert.is_true(pcall(layout.progress, vim.NIL, 5))
+  end)
+
   it("keymaps strips the trailing separator but keeps an empty line whole", function()
     local with_entries = layout.keymaps({ mapping = { { key = "q", label = "quit" } } })
     assert.equals("    [q quit]", with_entries.lines[1])

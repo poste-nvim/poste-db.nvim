@@ -250,7 +250,17 @@ end
 ---@return string[]
 function M.progress(current, total, opts)
   opts = opts or {}
-  local bar_width = opts.bar_width or 20
+  -- `bar_width` comes from callers that may pass a decoded number (a hand-
+  -- built tab or a corrupt config): 1e999 makes string.rep allocate until
+  -- "table overflow". A width is at most the screen, so clamp the same way
+  -- the fill math already clamps the percentage.
+  local bar_width = tonumber(opts.bar_width) or 20
+  if bar_width ~= bar_width or bar_width < 0 then bar_width = 20 end
+  bar_width = math.min(bar_width, 1000)
+  current = tonumber(current) or 0
+  total = tonumber(total) or 0
+  if current ~= current then current = 0 end
+  if total ~= total then total = 0 end
   local pct = total > 0 and (current / total) or 0
   -- Clamp to [0, 1]: a caller that reports more processed than total (a
   -- summary event whose succeeded+failed exceeds the progress event's total,
