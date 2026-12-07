@@ -265,4 +265,33 @@ function M.cli_fields(args, source)
   }
 end
 
+--- A once-only journal writer for one async request. `record(base, ...)`
+--- merges `status`/`elapsed_ms`/`error_msg` into `base` (mutating it) and
+--- writes the first outcome; later calls are no-ops.
+---
+--- Async request paths have two independent seams (`on_stdout`'s parse branch
+--- and `on_exit`) that can each reach the journal, and buffered stdout is
+--- delivered even on a failed run — so without the guard the same request is
+--- logged twice. Four runners (introspect/exec, db_browser/actions,
+--- db_browser/operations, db_browser/async) spelled this guard out verbatim;
+--- one of them wrote no "exit 0, empty stdout" outcome at all, so a
+--- DDL table-info request that returned nothing vanished from the journal.
+---
+--- `t0` is a `vim.uv.now()` reading taken before the job starts.
+--- @param base table journal fields to extend (see M.record)
+--- @param t0 number start time in ms
+--- @return fun(status: "success"|"error"|"partial", error_msg: string|nil)
+function M.journal_once(base, t0)
+  local journaled = false
+  return function(status, error_msg)
+    if journaled then return end
+    journaled = true
+    M.record(vim.tbl_extend("force", base, {
+      status = status,
+      elapsed_ms = vim.uv.now() - t0,
+      error_msg = error_msg,
+    }))
+  end
+end
+
 return M

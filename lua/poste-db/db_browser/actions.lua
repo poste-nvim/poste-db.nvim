@@ -503,16 +503,7 @@ function M.show_table_info(buf_line, context)
   local journal = sql_log.cli_fields(cmd, "browser")
   journal.connection = conn -- friendly name beats the redacted URL here
   local t0 = vim.uv.now()
-  local journaled = false
-  local function journal_once(status, error_msg)
-    if journaled then return end
-    journaled = true
-    sql_log.record(vim.tbl_extend("force", journal, {
-      status = status,
-      elapsed_ms = vim.uv.now() - t0,
-      error_msg = error_msg,
-    }))
-  end
+  local journal_once = sql_log.journal_once(journal, t0)
   local stderr_buf = {}
 
   cli.run_async(cmd, {

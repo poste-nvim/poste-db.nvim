@@ -104,17 +104,12 @@ function M.show_ddl(node, context)
   local journal = sql_log.cli_fields(cmd, "browser")
   journal.connection = conn -- friendly name beats the redacted URL here
   local t0 = vim.uv.now()
-  local journaled = false
   local stderr_buf = {}
-  local function journal_once(status, error_msg)
-    if journaled then return end
-    journaled = true
-    sql_log.record(vim.tbl_extend("force", journal, {
-      status = status,
-      elapsed_ms = vim.uv.now() - t0,
-      error_msg = error_msg,
-    }))
-  end
+  local journal_once = sql_log.journal_once(journal, t0)
+  -- Set once the parse path has reported an outcome; `on_exit` uses it to
+  -- settle the exit-0-with-nothing-on-stdout case (which otherwise vanished
+  -- from the journal, unlike the introspect/exec path).
+  local settled = false
 
   cli.run_async(cmd, {
     on_stdout = function(data)
@@ -123,6 +118,7 @@ function M.show_ddl(node, context)
       local output = table.concat(data, "\n")
       local ok, parsed = pcall(vim.json.decode, output)
       if not ok or type(parsed) ~= "table" then
+        settled = true
         vim.schedule(function()
           notify.warn("DDL: failed to parse output")
         end)
@@ -131,7 +127,10 @@ function M.show_ddl(node, context)
       end
 
       local items = parsed.items
-      if not items or #items == 0 then
+      -- `"items": null` decodes to the truthy vim.NIL; `#items` then raises
+      -- inside this callback and neither the float nor the journal line ran.
+      if type(items) ~= "table" or #items == 0 then
+        settled = true
         vim.schedule(function()
           notify.warn("DDL: no items in response")
         end)
@@ -139,6 +138,7 @@ function M.show_ddl(node, context)
         return
       end
 
+      settled = true
       journal_once("success", nil)
 
       vim.schedule(function()
@@ -172,6 +172,11 @@ function M.show_ddl(node, context)
           notify.warn("DDL fetch failed: " .. reason)
         end)
         journal_once("error", reason)
+      elseif not settled then
+        vim.schedule(function()
+          notify.warn("DDL: no output from introspect")
+        end)
+        journal_once("error", "no output")
       end
     end,
   })

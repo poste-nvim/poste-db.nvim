@@ -100,22 +100,13 @@ function M.run_introspect(conn_name, introspect_type, schema, table_name, databa
 
   -- Journal only the first outcome: async.run already suppresses a second
   -- callback for a cancelled run, but the parse path and the exit path can
-  -- both reach journal independently — the same once-guard the other two
-  -- introspect runners (db_browser/actions.lua, introspect/exec.lua) carry.
-  local journaled = false
-  local function journal(ok_status, error_msg)
-    if journaled then return end
-    journaled = true
-    sql_log.record({
-      source = "browser",
-      sql = journal_sql,
-      connection = conn_name,
-      database = database,
-      status = ok_status,
-      elapsed_ms = vim.uv.now() - t0,
-      error_msg = error_msg,
-    })
-  end
+  -- both reach journal independently.
+  local journal = sql_log.journal_once({
+    source = "browser",
+    sql = journal_sql,
+    connection = conn_name,
+    database = database,
+  }, t0)
 
   return async.run(cmd, {
     timeout = 15000,

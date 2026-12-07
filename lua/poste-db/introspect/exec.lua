@@ -24,16 +24,7 @@ function M.run_json_items_job(args, opts)
   local journal = sql_log.cli_fields(args, "introspect")
   -- Buffered stdout is delivered even on a failed run, so the parse path and
   -- the non-zero-exit path can both fire — journal only the first outcome.
-  local journaled = false
-  local function journal_once(status, error_msg)
-    if journaled then return end
-    journaled = true
-    sql_log.record(vim.tbl_extend("force", journal, {
-      status = status,
-      elapsed_ms = vim.uv.now() - t0,
-      error_msg = error_msg,
-    }))
-  end
+  local journal_once = sql_log.journal_once(journal, t0)
 
   -- cli.run_async buffers stdout, so a SUCCESSFUL run with NO output delivers
   -- `{ "" }` — ensure_job_data strips it to `{}` and the parse path used to

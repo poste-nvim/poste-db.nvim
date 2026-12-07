@@ -214,4 +214,31 @@ describe("log.redact_url", function()
     local line = vim.fn.readfile(path)[1]
     assert.is_nil(line:find("hunter2", 1, true))
   end)
+
+  describe("journal_once", function()
+    it("writes one line and ignores later outcomes", function()
+      local path = vim.fn.tempname() .. ".jsonl"
+      sql_log.set_log_path(path)
+
+      local journal = sql_log.journal_once({ source = "browser", sql = "introspect ddl" }, 1000)
+      journal("success", nil)
+      journal("error", "exit code 1")
+
+      local lines = vim.fn.readfile(path)
+      assert.equals(1, #lines)
+      local decoded = vim.json.decode(lines[1])
+      assert.equals("success", decoded.status)
+      assert.equals("introspect ddl", decoded.sql)
+    end)
+
+    it("does not mutate the shared base table", function()
+      local path = vim.fn.tempname() .. ".jsonl"
+      sql_log.set_log_path(path)
+
+      local base = { source = "browser" }
+      sql_log.journal_once(base, 0)("error", "boom")
+      assert.is_nil(base.status)
+      assert.is_nil(base.error_msg)
+    end)
+  end)
 end)
