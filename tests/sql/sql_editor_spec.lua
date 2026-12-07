@@ -1110,6 +1110,14 @@ describe("JSON format", function()
     local result = editor.parse_json_input("{bad}")
     assert.is_nil(result)
   end)
+
+  it("parse_json_input returns scalars as their Lua type, not always a table", function()
+    assert.equals(42, editor.parse_json_input("42"))
+    assert.equals("x", editor.parse_json_input('"x"'))
+    assert.equals(true, editor.parse_json_input("true"))
+    -- The JSON literal null decodes to the truthy vim.NIL userdata, not nil.
+    assert.equals(vim.NIL, editor.parse_json_input("null"))
+  end)
 end)
 
 ---------------------------------------------------------------------------

@@ -415,9 +415,13 @@ function M.format_json_input(val)
   return tostring(val)
 end
 
---- Parse a JSON string into a Lua value.
+--- Parse a JSON string into a Lua value. Unlike `parse_value`, this does not
+--- interpret NULL/size/expression spellings — it is a plain decode. Scalars
+--- decode to their Lua type (`42` → number, `"x"` → string) and the JSON
+--- literal `null` decodes to the truthy `vim.NIL` userdata, so the result is
+--- not always a table; callers that require one must check `type(result)`.
 --- @param input string
---- @return table|nil
+--- @return any|nil decoded value (nil, and only nil, when `input` is not JSON)
 function M.parse_json_input(input)
   local ok, decoded = pcall(vim.json.decode, input)
   if ok then return decoded end
