@@ -3,9 +3,19 @@ local cli = require("poste-db.cli")
 local util = require("poste-db.util")
 local job = require("poste-db.introspect.job")
 local sql_log = require("poste-db.sql_log")
-local const = require("poste-db.constants")
+local notify = require("poste-db.notify")
 
 local M = {}
+
+--- Notify at WARN, honoring an optional per-job title while defaulting to the
+--- plugin title via the facade.
+local function warn_empty(msg, title)
+  if title then
+    notify.warn(msg, { title = title })
+  else
+    notify.warn(msg)
+  end
+end
 
 function M.run_json_items_job(args, opts)
   opts = opts or {}
@@ -54,7 +64,7 @@ function M.run_json_items_job(args, opts)
         local items = parsed.items
         if type(items) ~= "table" or #items == 0 then
           if opts.empty_message then
-            vim.notify(opts.empty_message, vim.log.levels.WARN, { title = opts.title or const.PLUGIN_TITLE })
+            warn_empty(opts.empty_message, opts.title)
           end
           -- The query itself succeeded; empty is a result, not a failure.
           journal_once("success", nil)
@@ -74,7 +84,7 @@ function M.run_json_items_job(args, opts)
     on_exit = function(code)
       if code ~= 0 then
         vim.schedule(function()
-          job.notify_exit_error(opts.exit_kind or "Introspection", code, stderr_lines, opts.title or const.PLUGIN_TITLE)
+          job.notify_exit_error(opts.exit_kind or "Introspection", code, stderr_lines, opts.title)
         end)
         local err_text = table.concat(stderr_lines, "\n")
         journal_once("error", err_text ~= "" and err_text
@@ -84,7 +94,7 @@ function M.run_json_items_job(args, opts)
         -- decoded-but-empty payload.
         vim.schedule(function()
           if opts.empty_message then
-            vim.notify(opts.empty_message, vim.log.levels.WARN, { title = opts.title or const.PLUGIN_TITLE })
+            warn_empty(opts.empty_message, opts.title)
           end
         end)
         journal_once("success", nil)

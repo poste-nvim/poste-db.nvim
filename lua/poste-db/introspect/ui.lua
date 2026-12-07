@@ -1,12 +1,8 @@
 --- Introspection --- float window UI for DDL/info display.
-local const = require("poste-db.constants")
 local helpers = require("poste-db.introspect.helpers")
+local notify = require("poste-db.notify")
 
 local M = {}
-
-local function notify(msg, level)
-  vim.notify(msg, level, { title = const.PLUGIN_TITLE })
-end
 
 function M.show_connection(config, conn_name, show_float)
   show_float(helpers.build_connection_lines(config), "Connection: " .. conn_name)
@@ -19,7 +15,7 @@ end
 function M.show_database_info(items, db_name, show_float)
   local item = items and items[1]
   if not item then
-    notify("No database info found", vim.log.levels.WARN)
+    notify.warn("No database info found")
     return
   end
   show_float(helpers.build_database_info_lines(item), "Database: " .. db_name)
@@ -46,7 +42,7 @@ function M.show_column_info(items, table_name, col_name, show_float)
     end
   end
   if not col then
-    notify("Column '" .. col_name .. "' not found in table '" .. table_name .. "'", vim.log.levels.WARN)
+    notify.warn("Column '" .. col_name .. "' not found in table '" .. table_name .. "'")
     return false
   end
   show_float(helpers.build_column_info_lines(table_name, col), "Column: " .. col_name, "sql")
@@ -58,7 +54,7 @@ function M.show_ddl(items, cword, show_float)
   -- through and vim.split raised on it. Only a real string is displayable.
   local ddl_text = items and items[1] and items[1].ddl
   if type(ddl_text) ~= "string" or ddl_text == "" then
-    notify("No DDL found for table '" .. cword .. "'", vim.log.levels.WARN)
+    notify.warn("No DDL found for table '" .. cword .. "'")
     return false
   end
 

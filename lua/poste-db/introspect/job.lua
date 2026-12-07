@@ -1,5 +1,4 @@
 --- Introspection --- async job runner for table/column introspection.
-local const = require("poste-db.constants")
 local notify = require("poste-db.notify")
 
 local M = {}
@@ -31,7 +30,11 @@ function M.notify_exit_error(kind, code, stderr_lines, title)
   if stderr_lines and #stderr_lines > 0 then
     msg = msg .. "\n" .. table.concat(stderr_lines, "\n")
   end
-  vim.notify(msg, vim.log.levels.ERROR, { title = title or const.PLUGIN_TITLE })
+  if title then
+    notify.error(msg, { title = title })
+  else
+    notify.error(msg)
+  end
 end
 
 return M

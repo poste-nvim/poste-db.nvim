@@ -347,7 +347,11 @@ function M.commit_edits()
       if not transactional then
         msg = msg .. " [no transaction support — committed per-statement]"
       end
-      vim.notify(msg, kind == "partial" and vim.log.levels.WARN or vim.log.levels.INFO, { title = const.PLUGIN_TITLE })
+      if kind == "partial" then
+        notify.warn(msg)
+      else
+        notify.info(msg)
+      end
       log.write_log({
         source = "dataset_commit",
         table_name = table_name,
