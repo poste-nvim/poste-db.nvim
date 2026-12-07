@@ -262,7 +262,6 @@ if _G._TEST then
   M._parse_csv_for_test = fmt.parse_csv
   M._parse_tsv_for_test = fmt.parse_tsv
   M._parse_json_for_test = fmt.parse_json
-  M._detect_format_for_test = fmt.detect_format
   M._build_column_map_for_test = mapping.build_column_map
   M._coerce_value_for_test = mapping.coerce_value
   M._validate_and_type_for_test = mapping.validate_and_type

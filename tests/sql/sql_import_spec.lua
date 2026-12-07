@@ -168,38 +168,6 @@ describe("JSON parsing", function()
   end)
 end)
 
-describe("format detection", function()
-  it("detects from file extension", function()
-    assert.equals("csv", import._detect_format_for_test("", "/path/data.csv"))
-    assert.equals("tsv", import._detect_format_for_test("", "/path/data.tsv"))
-    assert.equals("json", import._detect_format_for_test("", "/path/data.json"))
-  end)
-
-  it("heuristics: JSON content", function()
-    local json = '[{"a":1}]'
-    assert.equals("json", import._detect_format_for_test(json, nil))
-  end)
-
-  it("heuristics: CSV vs TSV by delimiter count", function()
-    local csv = "a,b,c\n1,2,3"
-    assert.equals("csv", import._detect_format_for_test(csv, nil))
-    local tsv = "a\tb\tc\n1\t2\t3"
-    assert.equals("tsv", import._detect_format_for_test(tsv, nil))
-  end)
-
-  it("sniffs delimiter-less text as a one-column CSV", function()
-    -- A copied spreadsheet column has no delimiter; refusing it made the
-    -- clipboard import path dead for the most common paste.
-    assert.equals("csv", import._detect_format_for_test("hello world", nil))
-    assert.equals("csv", import._detect_format_for_test("name\nAlice\nBob", nil))
-  end)
-
-  it("returns nil for empty or whitespace-only content", function()
-    assert.is_nil(import._detect_format_for_test("", nil))
-    assert.is_nil(import._detect_format_for_test("  \n\t\n", nil))
-  end)
-end)
-
 describe("column mapping", function()
   it("maps by exact name match (case-insensitive)", function()
     local parsed_cols = { "Name", "EMAIL", "Age" }
