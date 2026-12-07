@@ -163,6 +163,13 @@ function M.set_indicator(buf, line_0, status, latency_ms, assertion_results)
     local icon = status == "success" and "PosteIndicatorSuccess" or "PosteIndicatorError"
     place_sign(buf, line_0, icon)
     local virt = build_virt_text(latency_ms, assertion_results)
+    -- Replace this line's previous virtual text. place_sign already dedupes
+    -- the sign, but an extmark is additive: two statements on ONE line
+    -- (`select 1; select 2;`) both map to the same indicator line, so the
+    -- second placement stacked a second latency on top of the first and the
+    -- line read " 1.50 s  1.50 s". Unconditional so an error placement with no
+    -- latency also drops the latency a previous success left behind.
+    vim.api.nvim_buf_clear_namespace(buf, indicator_ns, line_0, line_0 + 1)
     if #virt > 0 then
       vim.api.nvim_buf_set_extmark(buf, indicator_ns, line_0, 0, {
         virt_text = virt,
