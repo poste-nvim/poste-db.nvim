@@ -157,6 +157,39 @@ describe("poste-db.ai.schema", function()
     local table_calls = vim.tbl_filter(function(c) return c.kind == "tables" end, calls)
     assert.are.equal(2, #table_calls, "the failed first fetch must not poison the cache")
   end)
+
+  -- The same failure shape on the COLUMNS path poisoned the per-table column
+  -- cache: `table_line` rendered a bare "- users" for nil columns and that
+  -- degraded line was stored as the cached entry, so every later request
+  -- treated users as "already expanded" and never retried — the model was fed
+  -- a table with no columns for the rest of the session.
+  it("retries a failed columns introspection instead of caching the degraded line", function()
+    local fail_columns = true
+    async.run_introspect = function(_c, kind, _s, table_name, _d, cb)
+      calls[#calls + 1] = { kind = kind, table = table_name }
+      if kind == "tables" then
+        cb({ items = { { name = "users", comment = "user accounts" } } })
+      elseif fail_columns then
+        cb(nil)
+      else
+        cb({ items = { { name = "id", type = "int" } } })
+      end
+    end
+
+    local got1 = "unset"
+    schema._test.auto_context("tell me about users", { connection = "c", database = "d" },
+      function(md) got1 = md end)
+    assert.truthy(got1 and got1:find("- users", 1, true))
+
+    fail_columns = false
+    local got2 = "unset"
+    schema._test.auto_context("tell me about users", { connection = "c", database = "d" },
+      function(md) got2 = md end)
+    local column_calls = vim.tbl_filter(function(c) return c.kind == "columns" end, calls)
+    assert.are.equal(2, #column_calls, "the failed columns fetch must not poison the cache")
+    assert.truthy(got2 and got2:find("id: int", 1, true),
+      "the retry must expand users with its real columns")
+  end)
 end)
 
 -- `text_l == pat` compared the text against the *pattern-escaped* name, so an

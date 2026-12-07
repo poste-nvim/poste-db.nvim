@@ -117,9 +117,15 @@ local function expand_and_render(text, scope, entry, cb)
       return
     end
     introspect(conn, "columns", name, db, function(columns)
-      entry.columns[name] = require("poste-db.ai.mentions").table_line(
-        name, comment_of(entry, name), columns)
-      expanded[name] = true
+      -- A transient introspect failure (nil columns) must NOT be cached: the
+      -- degraded "- name" line would mark the table as already expanded, so
+      -- every later request skipped it and the model never saw its columns.
+      -- Same failure shape the tables listing already guards above.
+      if type(columns) == "table" then
+        entry.columns[name] = require("poste-db.ai.mentions").table_line(
+          name, comment_of(entry, name), columns)
+        expanded[name] = true
+      end
       next_table()
     end)
   end
