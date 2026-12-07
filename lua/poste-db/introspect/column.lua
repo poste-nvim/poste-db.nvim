@@ -1,6 +1,7 @@
 --- Introspection --- column-level detail fetching and display.
 local const = require("poste-db.constants")
 local exec = require("poste-db.introspect.exec")
+local args_mod = require("poste-db.introspect.args")
 local ui = require("poste-db.introspect.ui")
 local notify = require("poste-db.notify")
 
@@ -28,22 +29,7 @@ function M.show_column_info(conn, db, table_name, col_name, schema, show_float)
   end
 
   local args = { "introspect", "--connection-url", url, "--type", "columns", "--table", table_name }
-
-  local cc = connections.get_connection_config(conn)
-  local dialect = cc and cc.dialect or ""
-  if const.is_mysql(dialect) and schema and schema ~= "" then
-    db = schema
-    schema = nil
-  end
-
-  if schema and schema ~= "" then
-    table.insert(args, "--schema")
-    table.insert(args, schema)
-  end
-  if db and db ~= vim.NIL and db ~= "" then
-    table.insert(args, "--database")
-    table.insert(args, db)
-  end
+  args_mod.append_schema_db(args, conn, db, schema)
 
   exec.run_json_items_job(args, {
     title = const.PLUGIN_TITLE,

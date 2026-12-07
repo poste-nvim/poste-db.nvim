@@ -102,6 +102,34 @@ describe("introspect column helper", function()
     }, captured)
   end)
 
+  it("drops a null schema instead of passing the token v:null", function()
+    -- table.lua's copy tested only `schema ~= ""`; a decoded null is truthy and
+    -- reached the argv as the literal `v:null`.
+    local captured = nil
+    connections_stub.resolve_connection_url = function()
+      return "postgres://user@localhost/blog", nil
+    end
+    connections_stub.get_connection_config = function()
+      return { dialect = "postgres" }
+    end
+    exec_stub.run_json_items_job = function(args)
+      captured = args
+    end
+
+    column.show_column_info("primary", "blog", "authors", "id", vim.NIL, function() end)
+    assert.same({
+      "introspect",
+      "--connection-url",
+      "postgres://user@localhost/blog",
+      "--type",
+      "columns",
+      "--table",
+      "authors",
+      "--database",
+      "blog",
+    }, captured)
+  end)
+
   -- The empty-table-name guard used to sit AFTER the quote strip, so a nil
   -- table_name raised before the check could speak.
   it("notifies instead of raising on a nil table name", function()

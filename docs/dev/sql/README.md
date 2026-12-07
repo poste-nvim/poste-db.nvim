@@ -116,7 +116,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `db_browser/icons.lua` / `theme.lua` / `statusline.lua` / `notify.lua` / `yank.lua` / `completion.lua` / `sql_conn.lua` / `async.lua` | Browser support modules (`notify` = flash `info`/`warn` + blocking `error`) |
 | `import.lua` + `import/` | CSV/JSON import: parse (`format`), column mapping (`mapping`), preview, execute |
 | `export.lua` | Resultset export (csv/tsv/json/markdown/sql) |
-| `introspect/` | Table DDL viewer routing (`init` + column/context/detect/exec/helpers/job/route/table/target/ui — each with its own spec) |
+| `introspect/` | Table DDL viewer routing (`init` + args/column/context/detect/exec/helpers/job/route/table/target/ui — each with its own spec) |
 | `editor.lua` + `editor/` | Cell editing: value parse/validate (`cell`), column metadata (`column`), grid navigation (`nav`) |
 
 ### AI

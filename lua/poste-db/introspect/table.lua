@@ -2,6 +2,7 @@
 local const = require("poste-db.constants")
 local connections = require("poste-db.connections")
 local exec = require("poste-db.introspect.exec")
+local args_mod = require("poste-db.introspect.args")
 local ui = require("poste-db.introspect.ui")
 local notify = require("poste-db.notify")
 
@@ -67,26 +68,7 @@ function M.show_table_ddl(conn, db, cword, show_float, schema)
   end
 
   local args = { "introspect", "--connection-url", url, "--type", "ddl", "--table", cword }
-
-  -- Schema placement, mirroring column.lua: on MySQL/MariaDB a schema IS a
-  -- database, so it goes on --database exactly as before. Everywhere else it
-  -- goes on --schema, and --database keeps the real context database — the
-  -- old `--database <schema>` repointed the connection at a database named
-  -- like the schema (postgres: "database app does not exist").
-  if schema and schema ~= vim.NIL and schema ~= "" then
-    local cc = connections.get_connection_config(conn)
-    local dialect = cc and cc.dialect or ""
-    if const.is_mysql(dialect) then
-      db = schema
-    else
-      table.insert(args, "--schema")
-      table.insert(args, schema)
-    end
-  end
-  if db and db ~= vim.NIL and db ~= "" then
-    table.insert(args, "--database")
-    table.insert(args, db)
-  end
+  args_mod.append_schema_db(args, conn, db, schema)
 
   exec.run_json_items_job(args, {
     title = const.PLUGIN_TITLE,
