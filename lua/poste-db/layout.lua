@@ -4,6 +4,7 @@ local M = {}
 --- No real terminal draws more than this in one line; a width beyond it is
 --- a corrupt value (1e999 decodes to math.huge), not a request to allocate.
 local MAX_RENDER_WIDTH = 10000
+local MAX_COUNT = 9007199254740991
 
 --- A caller-supplied width: finite, non-negative, clamped. `string.rep` with
 --- math.huge died with "not enough memory".
@@ -13,11 +14,42 @@ local function sane_width(n, default)
   return math.min(math.floor(n), MAX_RENDER_WIDTH)
 end
 
+--- A progress counter: finite, integral, and bounded so `%d` cannot clamp a
+--- corrupt value to int64 max.
+local function sane_count(n)
+  n = tonumber(n)
+  if n == nil or n ~= n or n == math.huge or n == -math.huge then return 0 end
+  return math.max(-MAX_COUNT, math.min(math.floor(n), MAX_COUNT))
+end
+
 --- Display text of a field that may be a decoded null or scalar.
 local function display_text(v)
   if v == nil or v == vim.NIL then return "" end
   if type(v) == "string" then return v end
   return tostring(v)
+end
+
+--- A display-text option with a default. Only absent values take the default,
+--- so an intentional empty string (no ellipsis, no separator) still wins.
+local function text_or(v, default)
+  if v == nil or v == vim.NIL or v == false then return default end
+  return display_text(v)
+end
+
+--- A highlight group name with a default. A decoded null is truthy userdata
+--- and reached nvim_buf_set_extmark as an invalid group.
+local function hl_or(v, default)
+  if type(v) ~= "string" or v == "" then return default end
+  return v
+end
+
+local function opts_table(opts)
+  return type(opts) == "table" and opts or {}
+end
+
+local function has_title(col)
+  if type(col) ~= "table" then return false end
+  return col.title ~= nil and col.title ~= vim.NIL and col.title ~= false
 end
 
 local state = nil
@@ -50,6 +82,8 @@ vim.api.nvim_create_autocmd("ColorScheme", { group = hl_group, callback = setup_
 --- into invalid UTF-8 — the byte-based version emitted half-characters
 --- for any width not divisible by the character width.
 local function word_wrap(text, max_width)
+  text = display_text(text)
+  max_width = sane_width(max_width, 60)
   if max_width <= 0 then return { text } end
   if vim.fn.strdisplaywidth(text) <= max_width then return { text } end
   local lines = {}
@@ -130,6 +164,8 @@ end
 ---@param width number Target display width
 ---@return string
 local function pad(text, width)
+  text = display_text(text)
+  width = sane_width(width, 0)
   local dw = vim.fn.strdisplaywidth(text)
   local padding = math.max(0, width - dw)
   return text .. string.rep(" ", padding)
@@ -141,7 +177,7 @@ M.pad = pad
 ---@param width number
 ---@return string
 function M.cell(text, width)
-  return pad(display_text(text), sane_width(width, 0))
+  return pad(text, width)
 end
 
 --- Dynamic line that fills a container width. Truncates with ellipsis if text exceeds.
@@ -153,11 +189,13 @@ end
 ---  - truncate_at: "left"|"mid"|"right" (optional, default "right")
 ---@return string
 function M.dynamic_line(opts)
+  opts = opts_table(opts)
+  local padding = opts_table(opts.padding)
   local text = display_text(opts.text)
   local cw = sane_width(opts.container_width, 60)
-  local pad_left = sane_width(opts.padding and opts.padding.left, 0)
-  local pad_right = sane_width(opts.padding and opts.padding.right, 0)
-  local ellipsis = opts.ellipsis or "..."
+  local pad_left = sane_width(padding.left, 0)
+  local pad_right = sane_width(padding.right, 0)
+  local ellipsis = text_or(opts.ellipsis, "...")
   local truncate_at = opts.truncate_at or "right"
   local content_width = cw - pad_left - pad_right
   if content_width <= 0 then return string.rep(" ", cw) end
@@ -191,12 +229,14 @@ end
 ---@param opts? { width?: number }
 ---@return string[]
 function M.space_between(left, right, opts)
-  opts = opts or {}
+  opts = opts_table(opts)
   local width = sane_width(opts.width, 60)
-  local left_dw = vim.fn.strdisplaywidth(display_text(left))
-  local right_dw = vim.fn.strdisplaywidth(display_text(right))
+  left = display_text(left)
+  right = display_text(right)
+  local left_dw = vim.fn.strdisplaywidth(left)
+  local right_dw = vim.fn.strdisplaywidth(right)
   local gap = math.max(0, width - left_dw - right_dw)
-  return { display_text(left) .. string.rep(" ", gap) .. display_text(right) }
+  return { left .. string.rep(" ", gap) .. right }
 end
 
 --- Multi-column layout. Each column has a title and items.
@@ -205,8 +245,9 @@ end
 ---@param opts? { width?: number, title_hl?: string }
 ---@return { lines: string[], highlights: table[] }
 function M.columns(cols, opts)
-  opts = opts or {}
-  local width = opts.width or 60
+  opts = opts_table(opts)
+  local width = sane_width(opts.width, 60)
+  if type(cols) ~= "table" then cols = {} end
   local n = #cols
   if n == 0 then return { lines = {}, highlights = {} } end
 
@@ -215,14 +256,15 @@ function M.columns(cols, opts)
 
   local max_rows = 0
   for _, col in ipairs(cols) do
-    local nrows = #(col.items or {})
-    if col.title then nrows = nrows + 1 end
+    local items = type(col) == "table" and type(col.items) == "table" and col.items or {}
+    local nrows = #items
+    if has_title(col) then nrows = nrows + 1 end
     max_rows = math.max(max_rows, nrows)
   end
 
   local lines = {}
   local highlights = {}
-  local title_hl = opts.title_hl or "Title"
+  local title_hl = hl_or(opts.title_hl, "Title")
 
   for i = 1, max_rows do
     local parts = {}
@@ -230,13 +272,14 @@ function M.columns(cols, opts)
       local cw = j == n and last_col_width or col_width
       local item
       local is_title = false
-      if i == 1 and col.title then
-        item = col.title
+      local items = type(col) == "table" and type(col.items) == "table" and col.items or {}
+      if i == 1 and has_title(col) then
+        item = display_text(col.title)
         is_title = true
-      elseif col.title then
-        item = (col.items or {})[i - 1] or ""
+      elseif has_title(col) then
+        item = items[i - 1] or ""
       else
-        item = (col.items or {})[i] or ""
+        item = items[i] or ""
       end
       local padded = M.cell(item, cw)
       table.insert(parts, padded)
@@ -267,18 +310,15 @@ end
 ---@param opts? { bar_width?: number }
 ---@return string[]
 function M.progress(current, total, opts)
-  opts = opts or {}
+  opts = opts_table(opts)
   -- `bar_width` comes from callers that may pass a decoded number (a hand-
   -- built tab or a corrupt config): 1e999 makes string.rep allocate until
   -- "table overflow". A width is at most the screen, so clamp the same way
   -- the fill math already clamps the percentage.
-  local bar_width = tonumber(opts.bar_width) or 20
-  if bar_width ~= bar_width or bar_width < 0 then bar_width = 20 end
-  bar_width = math.min(bar_width, 1000)
-  current = tonumber(current) or 0
-  total = tonumber(total) or 0
-  if current ~= current then current = 0 end
-  if total ~= total then total = 0 end
+  local bar_width = sane_width(opts.bar_width, 20)
+  if bar_width > 1000 then bar_width = 1000 end
+  current = sane_count(current)
+  total = sane_count(total)
   local pct = total > 0 and (current / total) or 0
   -- Clamp to [0, 1]: a caller that reports more processed than total (a
   -- summary event whose succeeded+failed exceeds the progress event's total,
@@ -306,9 +346,9 @@ end
 ---@param opts? { width?: number, char?: string }
 ---@return string[]
 function M.separator(opts)
-  opts = opts or {}
-  local width = opts.width or 60
-  local char = opts.char or "─"
+  opts = opts_table(opts)
+  local width = sane_width(opts.width, 60)
+  local char = text_or(opts.char, "─")
   return { string.rep(char, width) }
 end
 
@@ -319,10 +359,10 @@ end
 ---  - hl: string? (default "PosteCoreLayoutSectionTitle", highlight group name)
 ---@return { lines: string[], highlights: table[] }
 function M.section_title(opts)
-  opts = opts or {}
-  local text = opts.text or ""
-  local indent = opts.indent or 2
-  local hl = opts.hl or "PosteCoreLayoutSectionTitle"
+  opts = opts_table(opts)
+  local text = display_text(opts.text)
+  local indent = sane_width(opts.indent, 2)
+  local hl = hl_or(opts.hl, "PosteCoreLayoutSectionTitle")
   local prefix = string.rep(" ", indent)
   local line = prefix .. text
   local dw = vim.fn.strdisplaywidth(text)
@@ -341,12 +381,13 @@ end
 ---  - hl: string? (default "PosteCoreLayoutParagraph", highlight group name)
 ---@return { lines: string[], highlights: table[] }
 function M.paragraph(opts)
-  opts = opts or {}
-  local text = opts.text or ""
-  local max_width = opts.max_width or 60
-  local indent = opts.indent or 4
+  opts = opts_table(opts)
+  local text = opts.text
+  if text == nil or text == vim.NIL then text = "" end
+  local max_width = sane_width(opts.max_width, 60)
+  local indent = sane_width(opts.indent, 4)
   local auto_wrap = opts.auto_wrap ~= false
-  local hl = opts.hl or "PosteCoreLayoutParagraph"
+  local hl = hl_or(opts.hl, "PosteCoreLayoutParagraph")
   local prefix = string.rep(" ", indent)
   local max_line = max_width - indent
 
@@ -355,7 +396,7 @@ function M.paragraph(opts)
   local texts = type(text) == "table" and text or { text }
 
   for _, t in ipairs(texts) do
-    local raw = tostring(t)
+    local raw = display_text(t)
     if auto_wrap then
       local wrapped = word_wrap(raw, max_line)
       for _, wl in ipairs(wrapped) do
@@ -382,12 +423,12 @@ end
 ---  - sep: string? (default "  ", separator between entries)
 ---@return { lines: string[], highlights: table[] }
 function M.keymaps(opts)
-  opts = opts or {}
-  local mapping = opts.mapping or {}
-  local key_hl = opts.key_hl or "PosteCoreLayoutKey"
-  local value_hl = opts.value_hl or "PosteCoreLayoutValue"
-  local indent = opts.indent or 4
-  local sep = opts.sep or "  "
+  opts = opts_table(opts)
+  local mapping = type(opts.mapping) == "table" and opts.mapping or {}
+  local key_hl = hl_or(opts.key_hl, "PosteCoreLayoutKey")
+  local value_hl = hl_or(opts.value_hl, "PosteCoreLayoutValue")
+  local indent = sane_width(opts.indent, 4)
+  local sep = text_or(opts.sep, "  ")
   local prefix = string.rep(" ", indent)
 
   local parts = { prefix }
@@ -395,8 +436,9 @@ function M.keymaps(opts)
   local byte_pos = #prefix
 
   for _, entry in ipairs(mapping) do
-    local key = entry.key or ""
-    local label = entry.label or ""
+    entry = opts_table(entry)
+    local key = display_text(entry.key)
+    local label = display_text(entry.label)
     local segment = "[" .. key .. " " .. label .. "]"
     table.insert(parts, segment)
     local key_start = byte_pos + 1
