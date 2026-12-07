@@ -155,6 +155,34 @@ function M.is_non_finite(val)
   return type(val) == "number" and (val ~= val or val == math.huge or val == -math.huge)
 end
 
+--- Encode a value as a JSON string for a SQL literal.
+--- `vim.json.encode` refuses a non-finite number, and a decoded JSON cell can
+--- hold one (`1e999` -> `inf`). Rather than fail (or, worse, let a caller
+--- substitute NULL), re-encode with those leaves spelled as strings — the
+--- same "Infinity"/"NaN" text `quote_literal` sends for the scalar case.
+--- Returns nil when the value is still not encodable (a function, a cycle).
+--- @param val any
+--- @return string|nil json
+local function json_safe(val)
+  if type(val) == "number" then
+    if not M.is_non_finite(val) then return val end
+    if val ~= val then return "NaN" end
+    return val == math.huge and "Infinity" or "-Infinity"
+  end
+  if type(val) ~= "table" then return val end
+  local out = {}
+  for k, v in pairs(val) do out[k] = json_safe(v) end
+  return out
+end
+
+function M.json_for_sql(val)
+  local ok, encoded = pcall(vim.json.encode, val)
+  if ok then return encoded end
+  local ok_safe, safe = pcall(vim.json.encode, json_safe(val))
+  if ok_safe then return safe end
+  return nil
+end
+
 --- `tostring(math.huge)` is "inf" and `tostring(0/0)` is "nan", which postgres
 --- and MySQL read as a column reference — the statement failed with "column inf
 --- does not exist". The quoted spellings below are the ones those servers parse

@@ -260,3 +260,18 @@ describe("ident quoting of a name that is not a string", function()
     assert.is_false(ident.is_qualified({ "x" }))
   end)
 end)
+
+describe("ident.json_for_sql", function()
+  it("encodes a plain table", function()
+    assert.equals('{"a":1}', ident.json_for_sql({ a = 1 }))
+  end)
+
+  it("spells non-finite leaves as strings instead of failing", function()
+    assert.equals('{"x":"Infinity"}', ident.json_for_sql({ x = math.huge }))
+    assert.equals('[1,"NaN"]', ident.json_for_sql({ 1, 0 / 0 }))
+  end)
+
+  it("returns nil when the value still cannot be encoded", function()
+    assert.is_nil(ident.json_for_sql({ f = function() end }))
+  end)
+end)

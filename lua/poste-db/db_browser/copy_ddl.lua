@@ -21,8 +21,8 @@ end
 --- encodes nested quotes as `\"`) arrived mangled without it.
 function M.quote_value(val, dialect)
   if type(val) == "table" then
-    local ok, json_str = pcall(vim.json.encode, val)
-    if not ok then return "NULL" end
+    local json_str = ident.json_for_sql(val)
+    if not json_str then return "NULL" end
     return ident.quote_literal(json_str, dialect)
   end
   return ident.quote_literal(val, dialect)
