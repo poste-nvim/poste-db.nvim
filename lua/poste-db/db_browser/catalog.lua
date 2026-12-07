@@ -10,6 +10,7 @@
 local sql_conn = require("poste-db.db_browser.sql_conn")
 local ident = require("poste-db.ident")
 local const = require("poste-db.constants")
+local util = require("poste-db.util")
 
 local M = {}
 
@@ -177,12 +178,18 @@ end
 ---@return table[] maps, one per row ({ [column_name] = value })
 function M.result_to_maps(r)
   local maps = {}
-  if not r or not r.columns or not r.rows then return maps end
+  if type(r) ~= "table" then return maps end
+  -- A decoded JSON null is truthy, so `not r.columns` missed it and
+  -- `ipairs` raised on the userdata; a `[null]` element raised in the same
+  -- loop. Nothing to map is the correct reading for all of them.
+  local columns, rows = util.list(r.columns), util.list(r.rows)
+  if #columns == 0 or #rows == 0 then return maps end
   local names = {}
-  for _, c in ipairs(r.columns) do
-    table.insert(names, c.name)
+  for _, c in ipairs(columns) do
+    table.insert(names, util.result_entry(c).name)
   end
-  for _, row in ipairs(r.rows) do
+  for _, raw_row in ipairs(rows) do
+    local row = util.result_entry(raw_row)
     local m = {}
     for i, val in ipairs(row) do
       m[names[i] or tostring(i)] = val
@@ -277,7 +284,9 @@ local function run_maps(sql, source, on_maps, on_error, on_empty)
       return
     end
     local r = decoded_or_err
-    if not r.columns or not r.rows or #r.rows == 0 then
+    -- `r` is already normalized by decode_first_result; the list guards are
+    -- for a hand-stubbed result that skipped that seam.
+    if #util.list(r.columns) == 0 or #util.list(r.rows) == 0 then
       if on_empty then on_empty() end
       return
     end
