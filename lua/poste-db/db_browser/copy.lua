@@ -699,7 +699,8 @@ function M.paste_objects(source, target, items, triggers, routines, opts)
             label = tostring(t.name),
             tag = KIND_TAGS.trigger,
             work = function(cb)
-              local sql = catalog.compose_trigger_sql(target.dialect, t)
+              local sql, err = catalog.compose_trigger_sql(target.dialect, t)
+              if not sql then cb(false, nil, nil, err); return end
               execute_sql_on_target(target, sql, cb)
             end,
           }

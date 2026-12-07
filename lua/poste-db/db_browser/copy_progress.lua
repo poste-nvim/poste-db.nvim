@@ -390,14 +390,26 @@ function M.show_paste_progress(source, target, jobs, on_close)
       end
       render()
 
-      j.work(function(ok, row_count, elapsed, err)
+      -- A job may raise synchronously (a catalog row it cannot turn into
+      -- SQL, for example). Without this pcall the queue stopped at that job
+      -- and the dialog stayed open with the row still "copying".
+      local settled = false
+      local function finish(ok, row_count, elapsed, err)
+        if settled then return end
+        settled = true
         if ok then
           advance(idx, "done", row_count, elapsed)
         else
           advance(idx, "error", nil, nil, err)
         end
         process_next()
-      end)
+      end
+      local ok_call, call_err = pcall(j.work, finish)
+      if not ok_call and not settled then
+        settled = true
+        advance(idx, "error", nil, nil, tostring(call_err))
+        process_next()
+      end
     end
 
     process_next()

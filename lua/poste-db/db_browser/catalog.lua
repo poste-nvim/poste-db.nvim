@@ -262,16 +262,33 @@ end
 ---                   pg/sqlite {name, def}
 ---@return string sql
 function M.compose_trigger_sql(dialect, trig)
+  -- Catalog rows are decoded wire data: a mysql trigger row missing (or
+  -- carrying JSON null for) one of its parts used to raise inside the paste
+  -- job, where no pcall sat between it and the progress dialog.
+  local function part(v)
+    if v == nil or v == vim.NIL then return nil end
+    return tostring(v)
+  end
   if const.is_mysql(dialect) then
+    local name = part(trig.name)
+    local timing = part(trig.timing)
+    local event_type = part(trig.event_type)
+    local table_name = part(trig.table_name)
+    local stmt = part(trig.stmt)
+    if not (name and timing and event_type and table_name and stmt) then
+      return nil, "trigger row is missing a required field"
+    end
     -- ident.quote, not bare interpolation: a trigger or table whose name
     -- contains a backtick (legal when quoted) doubled it on the way into the
     -- catalog and must double it again on the way out — `` `a`b` `` is a
     -- syntax error, `` `a``b` `` is the name.
-    return "CREATE TRIGGER " .. ident.quote(trig.name, dialect) .. " "
-      .. trig.timing .. " " .. trig.event_type
-      .. " ON " .. ident.quote(trig.table_name, dialect) .. " FOR EACH ROW " .. trig.stmt
+    return "CREATE TRIGGER " .. ident.quote(name, dialect) .. " "
+      .. timing .. " " .. event_type
+      .. " ON " .. ident.quote(table_name, dialect) .. " FOR EACH ROW " .. stmt
   end
-  return trig.def
+  local def = part(trig.def)
+  if not def then return nil, "trigger definition is missing" end
+  return def
 end
 
 -- --------------------------------------------------- async collectors
