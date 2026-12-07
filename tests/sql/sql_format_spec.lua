@@ -260,6 +260,24 @@ describe("format render_view empty view", function()
     assert.equals(0, meta.total_rows)
   end)
 
+  it("reads a non-finite or null total_rows from the row list", function()
+    -- `1e999` decodes to math.huge: the gutter width became inf and
+    -- string.rep raised "not enough memory" while the panel rendered.
+    for _, total in ipairs({ 1e999, vim.NIL, "x" }) do
+      local data = {
+        type = "resultset",
+        total_rows = total,
+        total_execution_time_ms = vim.NIL,
+        results = { { columns = { { name = "id" } }, rows = { { 1 } } } },
+      }
+      local ok, layout = pcall(sql_format.plan_resultset_layout, data)
+      assert.is_true(ok, "planning must not raise for total_rows=" .. tostring(total))
+      assert.equals(1, layout.total_rows)
+      assert.equals(0, layout.execution_time_ms)
+      assert.is_true(pcall(sql_format.render_page, layout, 1, 10))
+    end
+  end)
+
   it("still renders a view that has rows", function()
     local lines, meta = sql_format.render_view(layout(), { 3, 1 }, 1, 50)
     assert.equals(2, meta.row_count)

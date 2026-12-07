@@ -117,8 +117,11 @@ end
 
 function M.build_status_left(meta, tab)
   if not meta or meta.type ~= "resultset" then return nil end
-  local rows = meta.total_rows or meta.row_count or 0
-  local ms = meta.total_execution_time_ms or 0
+  -- A winbar redraw is not a place to fail: a JSON null in either count
+  -- reached `%d` and raised, taking the dataset window's redraw with it.
+  local util = require("poste-db.util")
+  local rows = util.finite_number(meta.total_rows, util.finite_number(meta.row_count, 0))
+  local ms = util.finite_number(meta.total_execution_time_ms, 0)
 
   local left = string.format("  %d row%s · %dms", rows, rows == 1 and "" or "s", ms)
 

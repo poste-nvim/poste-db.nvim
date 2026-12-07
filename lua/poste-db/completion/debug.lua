@@ -68,20 +68,24 @@ local function render()
       end
     end
 
-    if _snap.tables and #_snap.tables > 0 then
+    local util = require("poste-db.util")
+    local tables = util.records(_snap.tables)
+    if #tables > 0 then
       table.insert(lines, "")
       table.insert(lines, "--- Tables ---")
-      for _, t in ipairs(_snap.tables) do
-        local lbl = t.name or ""
-        if t.alias then lbl = lbl .. " AS " .. t.alias end
-        if t.schema then lbl = t.schema .. "." .. lbl end
+      for _, t in ipairs(tables) do
+        local lbl = util.named(t.name) or ""
+        local alias = util.named(t.alias)
+        local schema = util.named(t.schema)
+        if alias then lbl = lbl .. " AS " .. alias end
+        if schema then lbl = schema .. "." .. lbl end
         table.insert(lines, "  " .. lbl)
       end
     end
 
     -- A snapshot can hold a decoded null/scalar `items` (or entries that are
     -- not records); `#`/`item.label` on either raised in the debug window.
-    local items = require("poste-db.util").records(_snap.items)
+    local items = util.records(_snap.items)
     table.insert(lines, "")
     table.insert(lines, "--- Items (" .. #items .. ") ---")
     for i, item in ipairs(items) do

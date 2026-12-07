@@ -327,6 +327,18 @@ describe("buffer_nav_ui", function()
     assert.is_falsy(right:find("localhost:5432/blog", 1, true))
   end)
 
+  it("reads a null or non-finite timing as zero instead of raising", function()
+    -- The winbar is redrawn constantly; a decoded null (truthy vim.NIL) or a
+    -- corrupt `1e999` reached `%d` and took the redraw down with it.
+    for _, ms in ipairs({ vim.NIL, 1e999, "7" }) do
+      local ok, left = pcall(ui.build_status_left, {
+        type = "resultset", total_rows = 1, total_execution_time_ms = ms,
+      }, nil)
+      assert.is_true(ok)
+      assert.truthy(left:find("1 row", 1, true))
+    end
+  end)
+
   it("doubles data-borne percent signs so they stay literal in the winbar", function()
     local left = ui.build_status_left({
       type = "resultset",

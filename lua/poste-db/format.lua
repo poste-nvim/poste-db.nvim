@@ -753,7 +753,12 @@ function M.plan_resultset_layout(data)
 
   if #columns == 0 then return nil end
 
-  local total_rows = tonumber(data.total_rows) or #rows
+  -- The row count drives the gutter width through `log10`, and an
+  -- out-of-range literal (`1e999`) decodes to `math.huge`: the width became
+  -- `inf` and `string.rep` raised "not enough memory" while rendering the
+  -- panel. A count is a finite whole number or it is just the row list.
+  local total_rows = util.finite_number(data.total_rows, #rows)
+  total_rows = math.max(0, math.floor(total_rows))
   local row_num_width = math.max(1, math.floor(math.log10(math.max(1, total_rows))) + 1)
 
   local col_widths = calc_column_widths(columns, rows, 200, C.MAX_COL_WIDTH, row_num_width)
@@ -794,7 +799,9 @@ function M.plan_resultset_layout(data)
     rows = rows,
     translated_sql = res.translated_sql,
     original_sql = res.original_sql,
-    execution_time_ms = data.total_execution_time_ms or 0,
+    -- Same reader as the row count: a JSON null here reached the winbar's
+    -- `string.format("%dms", …)` and raised on the userdata.
+    execution_time_ms = util.finite_number(data.total_execution_time_ms, 0),
     connection = conn,
     database = db,
     dialect = dialect,
