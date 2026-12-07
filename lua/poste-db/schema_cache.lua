@@ -21,8 +21,10 @@ local M = {}
 ---
 --- @param conn string|nil connection the DDL ran on
 --- @param db string|nil database the DDL ran on (nil invalidates every database of `conn`)
---- @return boolean completion_invalidated
---- @return boolean diagnostics_invalidated
+--- @return boolean completion_module_loaded  whether completion.data was requireable
+--- @return boolean diagnostics_module_loaded  whether semantic_diagnostics was requireable
+---   (these report module availability, not whether anything was cleared; no
+---   caller reads them today)
 function M.invalidate(conn, db)
   local completion_ok, completion = pcall(require, "poste-db.completion.data")
   if completion_ok and completion.clear_cache then
