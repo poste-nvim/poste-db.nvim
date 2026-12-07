@@ -193,7 +193,11 @@ local function build_response(events, conn, shown_db)
       -- `failed` flag below stays the only verdict.
       local err_text = verdict.error_text(ev.error)
       if err_text then res.error = err_text end
-      if ev.sql and ev.sql ~= "" then res.sql = ev.sql end
+      -- The statement text is echoed back by the binary and reaches the
+      -- dataset/history statuslines; a non-string or null must read as
+      -- "absent", not as a userdata the statusline later concatenates.
+      local ev_sql = util.named(ev.sql)
+      if ev_sql then res.sql = ev_sql end
       -- The event's verdict and its message are two fields, and the message is
       -- optional: keep the verdict on the result. Without it a consumer reading
       -- one statement's outcome has only the text to go on, and a failed

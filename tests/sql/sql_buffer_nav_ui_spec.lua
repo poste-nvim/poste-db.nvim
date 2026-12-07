@@ -278,6 +278,14 @@ describe("buffer_nav_ui", function()
     assert.equals("", ui.build_sql_statusline("   \n  ", 40))
   end)
 
+  it("builds an empty SQL statusline for a non-string wire value", function()
+    -- History entries carry the response's echoed `sql`: a decoded null is
+    -- truthy userdata and a table/number used to raise inside collapse_ws.
+    for _, v in ipairs({ vim.NIL, 42, true, {} }) do
+      assert.equals("", ui.build_sql_statusline(v, 40))
+    end
+  end)
+
   it("escapes % in SQL statusline", function()
     local text = ui.build_sql_statusline("SELECT 100% AS rate", 60)
     assert.truthy(text:find("100%% AS rate", 1, true))

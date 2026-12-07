@@ -246,7 +246,10 @@ local function build_response(event, session)
     -- shape from either transport.
     results[1].failed = true
   end
-  if event.sql and event.sql ~= "" then results[1].sql = event.sql end
+  -- Same wire shape as exec_run: the echoed statement reaches statusline
+  -- renderers, so only a non-empty string is a statement text.
+  local event_sql = util.named(event.sql)
+  if event_sql then results[1].sql = event_sql end
 
   local body_obj = {
     type = is_query and "resultset" or "affected",

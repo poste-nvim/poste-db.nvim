@@ -244,7 +244,10 @@ end
 --- @param width number statusline width in cells
 --- @return string
 function M.build_sql_statusline(sql, width)
-  local text = flatten_sql(sql or "")
+  -- History entries carry the response's `sql` field, which is wire data: a
+  -- decoded null (truthy userdata) or a non-string reached collapse_ws here
+  -- and took the dataset statusline down. Display "no sql" instead.
+  local text = flatten_sql(util.named(sql) or "")
   text = shorten_select_fields(text)
   text = truncate_display(text, math.max(10, width - 2))
   if text == "" then return "" end
@@ -285,8 +288,8 @@ function M.show_dataset_sql()
     notify.warn("No active request")
     return
   end
-  local sql = entry.sql
-  if not sql or sql == "" then
+  local sql = util.named(entry.sql)
+  if not sql then
     notify.info("No SQL for this request")
     return
   end
