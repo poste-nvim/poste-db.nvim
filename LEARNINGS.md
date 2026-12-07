@@ -870,6 +870,13 @@ each level with `null` and with a scalar. `util.list` for a list,
 `util.result_entry` for an element — never `x or {}` and never a truthiness
 test, which keeps the truthy `vim.NIL`.
 
+Round 12 added three more reducers at the same seams, because "normalize the
+field" has shape-specific answers: `util.records` drops non-record entries
+from a listing, `util.record_names` additionally drops nameless records, and
+`util.finite_number` covers decoded counts (`1e999` → `math.huge`, which
+turned the row-number gutter into `inf` and made `string.rep` raise). Pick
+the reducer by what the next line does with the value, not by the field name.
+
 ## 45. Enumerating call sites is not normalizing them
 
 The audit committed "normalize at the single store" (`987f8d8`) and then
