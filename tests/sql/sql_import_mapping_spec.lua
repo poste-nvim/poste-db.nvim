@@ -148,6 +148,19 @@ describe("import mapping build_column_map", function()
     assert.same({ "ghost" }, unmatched_import)
     assert.equals(2, #unmatched_table, "Name and Bonus unmatched")
   end)
+
+  it("skips a table column whose name is not a string", function()
+    -- a malformed introspection row can carry null/number where a name
+    -- belongs; `tc.name:lower()` used to abort the mapping
+    local cols = {
+      { name = "id", col_type = "int" },
+      { name = vim.NIL, col_type = "text" },
+      { name = 42, col_type = "text" },
+    }
+    local col_map, _, unmatched_table = mapping.build_column_map({ "id" }, cols)
+    assert.equals(1, #col_map)
+    assert.equals(2, #unmatched_table)
+  end)
 end)
 
 describe("import mapping build_row_values", function()

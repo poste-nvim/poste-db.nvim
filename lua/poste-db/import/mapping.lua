@@ -112,7 +112,11 @@ function M.build_column_map(parsed_cols, table_cols)
     local key = type(name) == "string" and name or tostring(name)
     local found = false
     for ti, tc in ipairs(table_cols) do
-      if tc.name:lower() == key:lower() then
+      -- A table column's name is normally a string; a null (vim.NIL) or a
+      -- stray number from a malformed introspection row must not reach
+      -- `:lower()` — skip it as unmatched rather than abort the mapping.
+      local tc_name = type(tc) == "table" and tc.name
+      if type(tc_name) == "string" and tc_name:lower() == key:lower() then
         table.insert(col_map, {
           import_idx = ii,
           import_name = name,
