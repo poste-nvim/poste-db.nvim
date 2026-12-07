@@ -18,6 +18,7 @@ local log = require("poste-db.log")
 local sql_log = require("poste-db.sql_log")
 local util = require("poste-db.util")
 local verdict = require("poste-db.verdict")
+local envelope = require("poste-db.sql_runner.envelope")
 local const = require("poste-db.constants")
 
 --- Ceiling for the synchronous `run_sql` path (`vim.system`'s own timeout;
@@ -145,21 +146,6 @@ end
 -- Command construction
 ----------------------------------------------------------------------------
 
--- The `exec-file` result event carries the SQL text; use its leading keyword to
--- tell a query apart from a DML even when the binary/driver reports
--- `affected_rows` as a number (not null) and omits columns/rows for a SELECT.
--- NB — intentional mirror drift vs the Rust `QueryKinds`
--- (poste-exec/src/sql_exec_common.rs): that list is per-dialect and has no
--- CALL/EXEC entries; this flat fallback list is a superset used ONLY to break
--- ties when reconstructing a legacy response (the Rust event's `affected_rows`
--- null-ness and column/row presence decide first). Never promote this list to
--- an authority; reconcile with QueryKinds only if it ever stops being a
--- last-resort tie-breaker.
--- The SQL-shape tiebreak lives in verdict.is_query_sql: the session transport
--- needs the same rule (its builder used to classify every clean empty result
--- as a resultset, rendering SET/DDL as an empty grid).
-local is_query_sql = verdict.is_query_sql
-
 ----------------------------------------------------------------------------
 -- Response reconstruction
 ----------------------------------------------------------------------------
@@ -173,46 +159,12 @@ local function build_response(events, conn, shown_db)
   local dialect = ""
   local connection = conn or ""
   local database = shown_db or ""
-  local failed = 0
-  local total_rows = 0
-  local total_affected = 0
   local rolled_back = false
 
   for _, ev in ipairs(events) do
     if ev.type == "result" then
-      local res = {
-        columns = ev.columns or {},
-        rows = ev.rows or {},
-        row_count = util.finite_number(ev.row_count, 0),
-        affected_rows = util.affected_rows(ev.affected_rows),
-        execution_time_ms = util.finite_number(ev.execution_time_ms, 0),
-      }
-      -- Text is optional and, over JSON, may arrive as null (`vim.NIL`, which is
-      -- truthy and raises when a consumer concatenates it) or empty. Normalise
-      -- it here so `res.error` is either a non-empty string or absent, and the
-      -- `failed` flag below stays the only verdict.
-      local err_text = verdict.error_text(ev.error)
-      if err_text then res.error = err_text end
-      -- The statement text is echoed back by the binary and reaches the
-      -- dataset/history statuslines; a non-string or null must read as
-      -- "absent", not as a userdata the statusline later concatenates.
-      local ev_sql = util.named(ev.sql)
-      if ev_sql then res.sql = ev_sql end
-      -- The event's verdict and its message are two fields, and the message is
-      -- optional: keep the verdict on the result. Without it a consumer reading
-      -- one statement's outcome has only the text to go on, and a failed
-      -- statement that said nothing looks exactly like one that succeeded.
-      -- Named `failed`, not `status`, because the per-statement `status` field
-      -- in `file_exec` and the progress dialogs is a different shape.
-      if ev.status ~= "ok" then res.failed = true end
+      local res = envelope.result_from_event(ev)
       table.insert(results, res)
-      -- A rejected statement affected nothing, whatever number sits beside it, so
-      -- it stays out of the sum: the dataset's per-statement rows show `ERROR`
-      -- for it, and a total that counted its rows would contradict them.
-      if ev.status == "ok" and res.affected_rows then
-        total_affected = total_affected + res.affected_rows
-      end
-      if ev.status ~= "ok" then failed = failed + 1 end
     elseif ev.type == "summary" then
       total_ms = util.finite_number(ev.total_time_ms, 0)
       -- `x or fallback` keeps the truthy vim.NIL a decoded null produces, and
@@ -227,32 +179,17 @@ local function build_response(events, conn, shown_db)
     end
   end
 
-  -- Match legacy classification: a resultset if any result is a query (the
-  -- shared verdict.carries_resultset rule: no affected count, or any
-  -- columns/rows), else an affected-rows response. Keying off column presence
-  -- (not just affected_rows == nil) guards against a driver/binary reporting
-  -- affected_rows as 0 for a SELECT, which would otherwise be misclassified
-  -- as an affected/Query OK response. The SQL-shape tiebreak below is this
-  -- transport's extra: a result carrying none of the three still counts as a
-  -- query when the statement reads like one.
-  -- NB: errors were already counted when their event arrived above; this pass
-  -- only decides resultset-vs-affected, it must not re-increment `failed`.
-  local is_query = false
-  for _, r in ipairs(results) do
-    if not r.error and not r.failed
-      and (verdict.carries_resultset(r) or is_query_sql(r.sql or "")) then
-      is_query = true
-    end
-    total_rows = total_rows + (r.row_count or 0)
-  end
-  local has_error = failed > 0
+  -- One shared totals/classification rule (envelope.totals): a rejected
+  -- statement contributes neither affected rows nor a query verdict.
+  local totals = envelope.totals(results)
+  local has_error = totals.failed > 0
 
   local body_obj = {
-    type = is_query and "resultset" or "affected",
+    type = totals.is_query and "resultset" or "affected",
     results = results,
     total_results = #results,
-    total_rows = total_rows,
-    total_affected = total_affected,
+    total_rows = totals.total_rows,
+    total_affected = totals.total_affected,
     total_execution_time_ms = total_ms,
     connection = connection,
     database = database,
@@ -535,7 +472,7 @@ return {
   build_response = build_response,
   first_error = first_error,
   for_each_event = for_each_event,
-  is_query_sql = is_query_sql,
+  is_query_sql = verdict.is_query_sql,
   strip_section_markers = strip_section_markers,
   write_temp_file = write_temp_file,
 }

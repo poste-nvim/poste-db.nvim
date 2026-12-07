@@ -91,6 +91,13 @@ end
 --- cannot render as Query OK on one path and a grid on another.
 --- @param sql string|nil
 --- @return boolean
+-- Fallback keyword table for `is_query_sql`. NB — intentional mirror drift vs
+-- the Rust `QueryKinds` (poste-exec/src/sql_exec_common.rs): that list is
+-- per-dialect and has no CALL/EXEC entries; this flat list is a superset used
+-- ONLY to break ties when reconstructing a legacy response (the Rust event's
+-- `affected_rows` null-ness and column/row presence decide first). Never
+-- promote it to an authority; reconcile with QueryKinds only if it ever stops
+-- being a last-resort tie-breaker.
 local QUERY_PREFIXES = {
   "SELECT", "WITH", "EXPLAIN", "SHOW", "VALUES", "PRAGMA", "DESCRIBE",
   "TABLE", "DESC", "RETURNING", "CALL", "EXEC",

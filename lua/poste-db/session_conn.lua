@@ -10,9 +10,9 @@
 
 local state = require("poste-db.state")
 local const = require("poste-db.constants")
-local verdict = require("poste-db.verdict")
 local util = require("poste-db.util")
 local ndjson = require("poste-db.ndjson")
+local envelope = require("poste-db.sql_runner.envelope")
 
 local M = {}
 
@@ -100,32 +100,21 @@ end
 -- One wire response aggregating a sequence's per-statement results, shaped
 -- like `build_response` so the consumers (sql_runner's SET-prelude filter,
 -- dataset rendering, journaling) see the same body either way. `sql` on each
--- result comes from the event. Query classification is the shared
--- verdict.carries_resultset rule plus the same SQL-shape tiebreak exec_run
--- applies: a SET/driver result with no count and no columns is not a grid.
+-- result comes from the event; totals and query classification come from
+-- `envelope.totals` (the same rule exec_run applies).
 local function build_sequence_response(session, results)
-  local failed = 0
-  local total_rows, total_affected, total_ms = 0, 0, 0
-  local is_query = false
+  local total_ms = 0
   for _, r in ipairs(results) do
-    if r.failed then failed = failed + 1 end
-    if not r.error and not r.failed
-      and (verdict.carries_resultset(r) or verdict.is_query_sql(r.sql or "")) then
-      is_query = true
-    end
-    total_rows = total_rows + util.finite_number(r.row_count, 0)
-    if not r.failed and r.affected_rows then
-      total_affected = total_affected + util.finite_number(r.affected_rows, 0)
-    end
     total_ms = total_ms + util.finite_number(r.execution_time_ms, 0)
   end
-  local has_error = failed > 0
+  local totals = envelope.totals(results)
+  local has_error = totals.failed > 0
   local body_obj = {
-    type = is_query and "resultset" or "affected",
+    type = totals.is_query and "resultset" or "affected",
     results = results,
     total_results = #results,
-    total_rows = total_rows,
-    total_affected = total_affected,
+    total_rows = totals.total_rows,
+    total_affected = totals.total_affected,
     total_execution_time_ms = total_ms,
     connection = session.conn_url,
     database = session.database or "",
@@ -217,52 +206,14 @@ end
 
 local function build_response(event, session)
   local has_err = event.status ~= "ok"
-  local aff = util.affected_rows(event.affected_rows)
-  local results = { {
-    columns = event.columns or {},
-    rows = event.rows or {},
-    row_count = util.finite_number(event.row_count, 0),
-    affected_rows = aff,
-    execution_time_ms = util.finite_number(event.execution_time_ms, 0),
-  } }
-  -- Shared classification (verdict.carries_resultset): a clean result is a
-  -- resultset when it has no affected count or any columns/rows. The old
-  -- `aff == nil` rule ignored columns entirely, so a read whose driver
-  -- reported affected_rows arrived as "affected"/Query OK here while the
-  -- sequence path and exec_run typed the same event as a resultset. A
-  -- rejected statement is never a resultset, even when it carries neither an
-  -- affected count nor columns: typed as a query it reached the dataset panel
-  -- as "(no results)" instead of the `ERROR: …` line.
-  --
-  -- Read the echoed statement through util.named ONCE: `event.sql` can be JSON
-  -- null (the truthy vim.NIL), and the old `event.sql or ""` kept it, so
-  -- `verdict.is_query_sql` concatenated a userdata after the pending entry was
-  -- already cleared — the request's callbacks never fired and the spinner
-  -- hung forever.
-  local event_sql = util.named(event.sql)
-  local is_query = not has_err
-    and (verdict.carries_resultset(results[1])
-      or (event_sql ~= nil and verdict.is_query_sql(event_sql)))
-  if has_err then
-    -- The session names its failures, so the fallback is a real string rather
-    -- than an empty one: `event.error` can still be JSON null (`vim.NIL`, truthy
-    -- in Lua) and would otherwise reach the user as `SQL error: vim.NIL`.
-    results[1].error = verdict.error_text(event.error) or "unknown error"
-    -- Same verdict-not-text marker as `exec_run.build_response` puts on its
-    -- results, so a consumer that reads one statement's outcome sees the same
-    -- shape from either transport.
-    results[1].failed = true
-  end
-  -- Same wire shape as exec_run: the echoed statement reaches statusline
-  -- renderers, so only a non-empty string is a statement text.
-  if event_sql then results[1].sql = event_sql end
-
+  local results = { envelope.result_from_event(event, "unknown error") }
+  local totals = envelope.totals(results)
   local body_obj = {
-    type = is_query and "resultset" or "affected",
+    type = totals.is_query and "resultset" or "affected",
     results = results,
     total_results = 1,
-    total_rows = util.finite_number(event.row_count, 0),
-    total_affected = (not has_err and aff) or 0,
+    total_rows = totals.total_rows,
+    total_affected = totals.total_affected,
     total_execution_time_ms = util.finite_number(event.execution_time_ms, 0),
     connection = session.conn_url,
     database = session.database or "",
