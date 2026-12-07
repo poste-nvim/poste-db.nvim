@@ -272,12 +272,17 @@ local function handle_line(line)
   elseif event_type == "result" then
     local seq = event.seq
     local status = event.status
+    -- `seq` and `sql` come straight from the NDJSON line: an absent seq is
+    -- nil and a JSON null is the truthy vim.NIL — `"[" .. seq` and
+    -- `util.collapse_ws(sql)` both raised on one malformed event, and the
+    -- raise killed the stream reader for the rest of the file.
+    if type(seq) ~= "number" then seq = 0 end
+    local sql = type(event.sql) == "string" and event.sql or ""
     -- An out-of-range `1e999` decodes to math.huge, which string.format("%d")
     -- renders as int64 max and sql_log's encode refuses outright (dropping the
     -- whole journal line); a corrupt timing is not a timing.
     local row_count = util.finite_number(event.row_count, 0)
     local elapsed = util.finite_number(event.execution_time_ms, 0)
-    local sql = event.sql or ""
     local stmt_type = classify_stmt(sql)
     S.stmt_counts[stmt_type] = S.stmt_counts[stmt_type] + 1
 
@@ -313,10 +318,12 @@ local function handle_line(line)
 
   elseif event_type == "summary" then
     S.total = tonumber(event.total) or S.total
-    S.n_succeeded = event.succeeded or S.n_succeeded
-    S.n_failed = event.failed or S.n_failed
+    -- A decoded null is truthy userdata: `event.succeeded or S.n_succeeded`
+    -- stored it and the `%d` in the progress panel raised on the next render.
+    S.n_succeeded = util.finite_number(event.succeeded, S.n_succeeded)
+    S.n_failed = util.finite_number(event.failed, S.n_failed)
     S.total_affected = util.finite_number(event.total_affected, S.total_affected)
-    S.rolled_back = event.rolled_back or false
+    S.rolled_back = event.rolled_back == true
     S.is_running = false
     S.summary_seen = true
     journal_file_summary()

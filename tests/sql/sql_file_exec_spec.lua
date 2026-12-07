@@ -30,6 +30,22 @@ describe("file_exec", function()
         '{"type":"summary","total":1,"succeeded":1,"failed":0,"total_affected":1e999}')
       assert.is_true(ok, "a corrupt summary must not raise")
     end)
+
+    -- A JSON null is the truthy vim.NIL userdata: `event.sql or ""` handed it
+    -- to util.collapse_ws, `event.succeeded or S.n_succeeded` stored it for
+    -- the `%d` in the progress panel, and an absent seq reached `[%d]` in the
+    -- error notify. Any of the three killed the stream reader mid-file.
+    it("survives null/missing fields on result and summary events", function()
+      local handle = file_exec._test.handle_line
+      local ok, err = pcall(handle,
+        '{"type":"result","status":"ok","sql":null,"row_count":0}')
+      assert.is_true(ok, tostring(err))
+      ok, err = pcall(handle, '{"type":"result","status":"error","error":"boom"}')
+      assert.is_true(ok, tostring(err))
+      ok, err = pcall(handle,
+        '{"type":"summary","total":1,"succeeded":null,"failed":null,"rolled_back":null}')
+      assert.is_true(ok, tostring(err))
+    end)
   end)
 
   describe("cancellation", function()
