@@ -69,6 +69,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `table_ops.lua` | Table-level DDL operations from the browser |
 | `verdict.lua` | One statement's outcome from an exec envelope — the status flag decides, the message only explains (dependency-free) |
 | `types.lua` | Column type classification (numeric-or-not) shared by import mapping, DML generation, cell editing and dataset alignment |
+| `diag_publish.lua` | The one "set diagnostics + mirror each as an extmark" tail shared by the syntax, semantic and missing-WHERE checkers |
 
 ### Dataset UI
 

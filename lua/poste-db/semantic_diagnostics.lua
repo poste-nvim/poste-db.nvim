@@ -13,6 +13,7 @@ local state = require("poste-db.state")
 local const = require("poste-db.constants")
 local util = require("poste-db.util")
 local ts_stmt = require("poste-db.ts_stmt")
+local diag_publish = require("poste-db.diag_publish")
 
 local M = {}
 
@@ -812,17 +813,7 @@ function M.update(buf)
       ::continue::
     end
 
-    vim.diagnostic.set(ns, buf, diags, { priority = 200 })
-    vim.api.nvim_buf_clear_namespace(buf, ns_hl, 0, -1)
-    for _, d in ipairs(diags) do
-      vim.api.nvim_buf_set_extmark(buf, ns_hl, d.lnum, d.col, {
-        end_row = d.end_lnum,
-        end_col = d.end_col,
-        hl_group = "DiagnosticWarn",
-        hl_mode = "combine",
-        priority = 200,
-      })
-    end
+    diag_publish.publish(buf, ns, ns_hl, diags, "DiagnosticWarn")
 
     -- One transport slot per buffer at a time. The check happens ONCE, here —
     -- not per iteration: inside the loop the first fetch's flag would swallow

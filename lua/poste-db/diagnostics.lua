@@ -8,6 +8,7 @@ local ts_stmt = require("poste-db.ts_stmt")
 -- it must load while they are in package.loaded (see sql_diagnostics_spec).
 local dialect = require("poste-db.dialect")
 local dml_guard = require("poste-db.dml_guard")
+local diag_publish = require("poste-db.diag_publish")
 
 local M = {}
 
@@ -57,17 +58,7 @@ function M.update_diagnostics(buf)
 
   local errors = ts_stmt.find_error_nodes(buf, get_dialect(buf))
   local diags = to_diag_entries(errors)
-  vim.diagnostic.set(ns, buf, diags, { priority = 200 })
-  vim.api.nvim_buf_clear_namespace(buf, ns_hl, 0, -1)
-  for _, d in ipairs(diags) do
-    vim.api.nvim_buf_set_extmark(buf, ns_hl, d.lnum, d.col, {
-      end_row = d.end_lnum,
-      end_col = d.end_col,
-      hl_group = "Error",
-      hl_mode = "combine",
-      priority = 200,
-    })
-  end
+  diag_publish.publish(buf, ns, ns_hl, diags, "Error")
 
   -- Semantic diagnostics (table/column existence checks)
   local ok_sem, sem = pcall(require, "poste-db.semantic_diagnostics")

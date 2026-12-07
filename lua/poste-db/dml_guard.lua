@@ -14,6 +14,7 @@
 
 local util = require("poste-db.util")
 local ts_stmt = require("poste-db.ts_stmt")
+local diag_publish = require("poste-db.diag_publish")
 
 local M = {}
 
@@ -163,17 +164,7 @@ function M.update(buf)
       message = M.MESSAGES[h.kind],
     }
   end
-  vim.diagnostic.set(ns, buf, diags, { priority = 200 })
-  vim.api.nvim_buf_clear_namespace(buf, ns_hl, 0, -1)
-  for _, h in ipairs(hits) do
-    vim.api.nvim_buf_set_extmark(buf, ns_hl, h.lnum, h.col, {
-      end_row = h.end_lnum,
-      end_col = h.end_col,
-      hl_group = "PosteDbMissingWhere",
-      hl_mode = "combine",
-      priority = 200,
-    })
-  end
+  diag_publish.publish(buf, ns, ns_hl, diags, "PosteDbMissingWhere")
 end
 
 --- Clear the missing-WHERE diagnostics for a buffer.
