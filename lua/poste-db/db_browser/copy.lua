@@ -33,6 +33,18 @@ local function run_sql_on_conn(conn_name, database, sql, on_result, on_error)
   sql_conn.run(conn_name, database, sql, on_result, on_error)
 end
 
+--- DDL text from a decoded introspect response.
+--- `"items": null` decodes to the truthy vim.NIL, `[null]`/`[42]` reach
+--- `items[1].ddl`, and a non-string `ddl` reaches gsub in copy_ddl. Every
+--- other DDL reader in the browser guards those shapes; do the same here.
+--- @param parsed table  decoded introspect envelope
+--- @return string|nil
+function M.extract_ddl(parsed)
+  local ddl = util.result_entry(util.list(parsed and parsed.items)[1]).ddl
+  if type(ddl) ~= "string" or ddl == "" then return nil end
+  return ddl
+end
+
 local function introspect_ddl(conn_name, db_name, table_name, on_result, on_error, schema_name)
   local binary = cli.binary()
   if not binary then
@@ -440,13 +452,12 @@ local function copy_one_table(source, target, table_name, target_table_name, on_
       return
     end
 
-    local items = parsed.items
-    if not items or #items == 0 or not items[1].ddl then
+    local ddl = M.extract_ddl(parsed)
+    if not ddl then
       on_error("No DDL found for " .. table_name)
       return
     end
 
-    local ddl = items[1].ddl
     local schema = extract_schema_from_ddl(ddl, table_name, source.dialect)
     local ddl_prepared = prepare_table_ddl(ddl, target_table_name, table_name, schema, source.dialect)
 
