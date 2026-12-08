@@ -56,10 +56,13 @@ function M.register_source(opts)
   })
 end
 
---- Map a filetype to a source name.
+--- Map a filetype to a source name (idempotent: setup() can run twice).
 function M.register_filetype(ft, source_name)
   local b = blink()
   if not b then return end
+  local lib = blink_sources()
+  local mapped = lib and lib.per_filetype_provider_ids and lib.per_filetype_provider_ids[ft]
+  if mapped and vim.tbl_contains(mapped, source_name) then return end
   b.add_filetype_source(ft, source_name)
 end
 

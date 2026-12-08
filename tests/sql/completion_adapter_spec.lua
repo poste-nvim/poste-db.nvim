@@ -9,6 +9,8 @@ end
 describe("completion adapter", function()
   after_each(function()
     package.loaded["blink.cmp"] = nil
+    package.loaded["blink.cmp.config"] = nil
+    package.loaded["blink.cmp.sources.lib"] = nil
     package.loaded["blink.cmp.completion.trigger"] = nil
     package.loaded["poste-db.completion.adapter"] = nil
   end)
@@ -101,5 +103,33 @@ describe("completion register", function()
       { { ft = "poste_sql", src = "poste_db" }, { ft = "poste_sqlite", src = "poste_db" } },
       filetypes
     )
+  end)
+
+  it("is idempotent because setup() runs twice (plugin file + user config)", function()
+    -- plugin/poste-db.lua calls setup() at load and the user's lazy spec calls
+    -- it again. blink's add_source_provider asserts on a duplicate id, which
+    -- pcall used to swallow before init.lua stopped wrapping register().
+    local providers = {}
+    local lib = { per_filetype_provider_ids = {} }
+    plant_blink("blink.cmp", {
+      add_source_provider = function(name, spec)
+        assert(providers[name] == nil, "Provider with id " .. name .. " already exists")
+        providers[name] = spec
+      end,
+      add_filetype_source = function(ft, src)
+        lib.per_filetype_provider_ids[ft] = lib.per_filetype_provider_ids[ft] or {}
+        table.insert(lib.per_filetype_provider_ids[ft], src)
+      end,
+    })
+    plant_blink("blink.cmp.config", { sources = { providers = providers } })
+    plant_blink("blink.cmp.sources.lib", lib)
+
+    local register = fresh_register()
+    assert.is_true(register.register())
+    assert.has_no_error(function() assert.is_true(register.register()) end)
+
+    assert.is_not_nil(providers.poste_db)
+    assert.same({ "poste_db" }, lib.per_filetype_provider_ids.poste_sql)
+    assert.same({ "poste_db" }, lib.per_filetype_provider_ids.poste_sqlite)
   end)
 end)

@@ -9,15 +9,23 @@ function M.register()
   local adapter = require("poste-db.completion.adapter")
   if not adapter.is_available() then return false end
 
-  adapter.register_source({
-    name = "poste_db",
-    module = "poste-db.completion",
-    label = "PosteDb",
-    async = true,
-    score_offset = 1000,
-    min_keyword_length = 0,
-    should_show_items = true,
-  })
+  -- setup() legitimately runs twice: plugin/poste-db.lua auto-calls it at
+  -- load and lazy.nvim's `config` calls it again. blink's
+  -- add_source_provider asserts on a duplicate id, so this has to be
+  -- idempotent (poste-http's register() keeps the same `registered` guard).
+  -- The provider may also already exist from the user's own blink config;
+  -- the filetype mappings are still ensured below.
+  if not adapter.has_provider("poste_db") then
+    adapter.register_source({
+      name = "poste_db",
+      module = "poste-db.completion",
+      label = "PosteDb",
+      async = true,
+      score_offset = 1000,
+      min_keyword_length = 0,
+      should_show_items = true,
+    })
+  end
   adapter.register_filetype("poste_sql", "poste_db")
   adapter.register_filetype("poste_sqlite", "poste_db")
   return true
