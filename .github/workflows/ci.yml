@@ -88,6 +88,10 @@ jobs:
             -I /tmp/tree-sitter-sql/src
           test -f "$HOME/.local/share/nvim/site/parser/sql.so"
 
+      - name: Startup smoke (plugin/entry + config setup coexistence)
+        working-directory: poste-db.nvim
+        run: ./tests/startup_smoke.sh
+
       - name: Run tests
         working-directory: poste-db.nvim
         run: |

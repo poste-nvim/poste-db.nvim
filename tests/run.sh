@@ -38,6 +38,11 @@ fi
 
 echo "Running SQL tests (PLENARY_PATH=$PLENARY_PATH)..."
 
+# Startup smoke first: it is sub-second and catches the plugin/ + config
+# double-setup path (blink.cmp asserts on a duplicate provider id) that the
+# stubbed unit specs cannot see.
+./tests/startup_smoke.sh
+
 nvim --headless \
   -u tests/minimal_init.lua \
   -c "set rtp+=$PLENARY_PATH" \

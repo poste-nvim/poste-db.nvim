@@ -978,3 +978,20 @@ stored cell byte offsets pointed at the wrong painted cell.
 before measuring, padding, and writing. The gate belongs at the row-cell
 boundary, so headers and data cells share it. Note that Neovim's LuaJIT has no
 `utf8` global; encode the glyph bytes directly.
+
+## 53. A startup path that raises is a plugin that disables Neovim
+
+`plugin/poste-db.lua` auto-called `setup()`, and lazy.nvim's `config` called
+it again. blink.cmp's `add_source_provider` asserts on a duplicate id; the old
+`pcall` hid the second call, and a fix that removed the `pcall` (to make a
+blink-not-loaded retry reachable) turned the duplicate into a hard startup
+error — Neovim failed to open with "Failed to run `config`".
+
+**Rule**: two independent defenses, not one. (1) Every entry point that can
+run twice must be idempotent — guard registrations with `has_provider`-style
+checks, and make the code say explicitly that repeated `setup()` is allowed.
+(2) The `plugin/` file runs before the editor is usable, so wrap its auto-setup
+in `pcall` and report via `vim.notify`: a broken optional plugin must degrade,
+not brick the session. Unit specs that stub the dependency will never see this
+path — add a startup smoke that sources the real `plugin/` file and then calls
+`setup()` again with a stub that enforces the dependency's duplicate-id assert.
