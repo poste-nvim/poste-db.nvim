@@ -55,7 +55,7 @@ local function new_tab(query)
 end
 
 describe("buffer_search view changes and search state", function()
-  local search, tab, rendered
+  local search, tab, rendered, render_opts
 
   before_each(function()
     package.loaded["poste-db.dataset"] = {
@@ -68,8 +68,12 @@ describe("buffer_search view changes and search state", function()
       compute_view_indices = real_dataset.compute_view_indices,
     }
     rendered = 0
+    render_opts = nil
     package.loaded["poste-db.buffer"] = {
-      render_dataset = function() rendered = rendered + 1 end,
+      render_dataset = function(_, _, opts)
+        rendered = rendered + 1
+        render_opts = opts
+      end,
     }
     package.loaded["poste-db.buffer.nav"] = {
       position_cursor = function() return "│ apple │" end,
@@ -122,6 +126,23 @@ describe("buffer_search view changes and search state", function()
     assert.equals(1, #tab.view_indices)
     assert.equals(1, tab.search_total_matches)
     assert.equals(1, tab.search_matches[1].row, "the only row left is now view row 1")
+  end)
+
+  it("a filter render keeps the active sort", function()
+    -- render_dataset treats every non-sort render as a new result and clears
+    -- tab.sort; the filter path sets view_indices itself, so the rows stayed
+    -- sorted while the winbar dropped its arrow and the next sort started
+    -- from the wrong direction.
+    tab = new_tab(nil)
+    tab.sort = { col = 1, ascending = false }
+    real_dataset.compute_view_indices(tab)
+
+    state.cell.row, state.cell.col = 1, 1
+    search.filter_by_current_cell()
+
+    assert.is_true(render_opts.keep_view, "a filter is a view change, not a new result")
+    assert.equals(tab.rows_source, render_opts.rows_source,
+      "the render must keep reading the replacement rows, not a stale tab copy")
   end)
 
   it("clearing the filter leaves no search state behind", function()

@@ -673,9 +673,11 @@ function M.render_dataset(lines, meta, opts)
 
   local buf = M.get_dataset_buffer()
 
-  -- A sort re-render keeps its sort/original_rows; any other render starts
-  -- from an unsorted view.
-  if not tab.is_sorting then
+  -- A render of the SAME view (sort, filter) keeps its sort and rows; a new
+  -- result starts from an unsorted view. `is_sorting` used to be the only
+  -- signal, so filtering silently dropped an active sort while the rows
+  -- stayed in sorted order and the winbar lost its arrow.
+  if not (tab.is_sorting or opts.keep_view) then
     tab.sort = nil
     tab.original_rows = nil
   end
@@ -713,7 +715,7 @@ function M.render_dataset(lines, meta, opts)
     end
   end
 
-  if not tab.is_sorting then
+  if not (tab.is_sorting or opts.keep_view) then
     tab.cursor = { row = 1, col = 1 }
   end
 
@@ -722,7 +724,11 @@ function M.render_dataset(lines, meta, opts)
   -- one); non-resultset pages (error/affected/use/raw) just normalize+write.
   if opts.layout and meta and meta.type == "resultset" then
     tab.layout = opts.layout
-    tab.rows_source = tab.rows_source or opts.layout.rows
+    -- The rows this render came from, not whatever a tab that was reused for
+    -- a new result still holds. An edit-commit refresh and a multi-statement
+    -- batch both re-render an existing tab; keeping the old array made sort,
+    -- filter, preview and the DML WHERE clause read the previous result.
+    tab.rows_source = opts.rows_source or opts.layout.rows
     tab.view_indices = opts.view_indices or nil
     tab.row_number_mode = opts.row_number_mode or "source"
 

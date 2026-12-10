@@ -432,8 +432,12 @@ function M.filter_by_current_cell()
   require("poste-db.buffer").render_dataset(lines, meta, {
     data = tab.data,
     keep_tabs = true,
+    -- The filter is a view change, not a new result: keep the active sort so
+    -- the arrow and the order cannot disagree.
+    keep_view = true,
     tab_index = D.active_tab_idx,
     layout = layout,
+    rows_source = tab.rows_source,
     view_indices = tab.view_indices,
     row_number_mode = "view",
   })

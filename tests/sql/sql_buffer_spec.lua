@@ -89,6 +89,34 @@ describe("buffer error rendering", function()
     assert.equals("poste://error", vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(D.dataset_window)))
   end)
 
+  it("replaces the row source when a tab is reused for a new result", function()
+    -- an edit-commit refresh re-renders the same tab; keeping the first
+    -- result's rows made sort/filter/preview and the DML WHERE clause read
+    -- the previous result
+    local first = { { 1 }, { 2 } }
+    local second = { { 10 }, { 20 }, { 30 } }
+    buffer.render_dataset({ "n", "1", "2" }, {
+      type = "resultset",
+      row_count = 2,
+      columns = { { name = "n" } },
+      data_start_line = 1,
+    }, { layout = { rows = first, columns = { { name = "n" } } } })
+    assert.equals(first, D.T().rows_source)
+
+    buffer.render_dataset({ "n", "10", "20", "30" }, {
+      type = "resultset",
+      row_count = 3,
+      columns = { { name = "n" } },
+      data_start_line = 1,
+    }, {
+      keep_tabs = true,
+      layout = { rows = second, columns = { { name = "n" } } },
+      data = { type = "resultset", results = { { columns = { { name = "n" } }, rows = second } } },
+    })
+
+    assert.equals(second, D.T().rows_source)
+  end)
+
   it("renders an error tab into the error buffer when switching to it", function()
     -- Two tabs on one request: a resultset and an error. Tab 1 must stay a
     -- resultset so the switch has something to come back to.

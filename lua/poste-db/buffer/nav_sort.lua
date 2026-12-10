@@ -20,8 +20,10 @@ function M.build_sort_render_payload(tab, active_idx)
   tab.is_sorting = false
   return lines, meta, {
     keep_tabs = true,
+    keep_view = true,
     tab_index = active_idx,
     layout = tab.layout,
+    rows_source = tab.rows_source,
     view_indices = tab.view_indices,
   }
 end
