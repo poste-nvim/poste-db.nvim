@@ -207,6 +207,8 @@ function M.show_paste_progress(source, target, jobs, on_close)
   -- once the dialog handle exists. Unlike plain `q` (close, copy keeps
   -- running), `c` stops the queue after the in-flight job finishes.
   local cancel_copy
+  local finished = false
+  local dlg
 
   local opts = {
     title = "Copying",
@@ -220,14 +222,19 @@ function M.show_paste_progress(source, target, jobs, on_close)
     close_on_leave = false,
     keymaps = {
       c = function() cancel_copy() end,
+      -- `q` closes the progress view on purpose while the copy keeps running;
+      -- it must NOT report the run as complete (the old code forwarded every
+      -- close to on_complete, which cleared the yank register and refreshed
+      -- the tree while jobs were still in flight).
+      q = function() if dlg then dlg:close() end end,
     },
     on_close = function()
       stop_spinner()
-      if on_close then on_close() end
+      if finished and on_close then on_close() end
     end,
   }
 
-  local dlg = dialog.open(opts)
+  dlg = dialog.open(opts)
   local results = {}
   local total = #jobs
   local completed = 0
@@ -238,6 +245,11 @@ function M.show_paste_progress(source, target, jobs, on_close)
   cancel_copy = function()
     if cancelled then return end
     cancelled = true
+    -- A user cancel ends the run too: the in-flight job is the last one, and
+    -- its completion callback (if any) is what callers key on. `finished`
+    -- gates the on_complete call, so set it here rather than leaving the
+    -- caller waiting forever.
+    finished = true
     dlg:close()
   end
 
@@ -362,13 +374,20 @@ function M.show_paste_progress(source, target, jobs, on_close)
     end
   end
 
+  local function finish_all()
+    if finished then return end
+    finished = true
+    stop_spinner()
+    if dlg.buf and vim.api.nvim_buf_is_valid(dlg.buf) then dlg:close() end
+  end
+
   local function start_copy()
     local idx = 0
     local function process_next()
       if cancelled then return end
       idx = idx + 1
       if idx > total then
-        stop_spinner()
+        finish_all()
         return
       end
       local j = jobs[idx]

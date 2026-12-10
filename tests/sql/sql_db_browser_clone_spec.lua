@@ -192,12 +192,15 @@ describe("db_browser copy progress spinner", function()
   local function collect_dialog_lines()
     local lines = {}
     for _, win in ipairs(vim.api.nvim_list_wins()) do
+      local ok_cfg, cfg = pcall(vim.api.nvim_win_get_config, win)
+      if not ok_cfg or cfg.relative == "" then goto continue end
       local buf = vim.api.nvim_win_get_buf(win)
       if vim.api.nvim_buf_is_valid(buf) then
         for _, l in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
           table.insert(lines, l)
         end
       end
+      ::continue::
     end
     return lines
   end
@@ -225,18 +228,27 @@ describe("db_browser copy progress spinner", function()
     end)
     assert.is_not_nil(observed, "expected a spinner frame in the dialog while copying")
 
-    -- After the job completes, the spinner is replaced by the success marker.
+    -- A completed run closes the progress dialog (the caller's on_complete is
+    -- the completion signal); the spinner must stop with it rather than keep
+    -- repainting a dead buffer.
     vim.wait(600, function()
       for _, l in ipairs(collect_dialog_lines()) do
         if l:find("✓", 1, true) then return true end
       end
       return false
     end)
-    local done = false
-    for _, l in ipairs(collect_dialog_lines()) do
-      if l:find("✓", 1, true) then done = true end
-    end
-    assert.is_true(done, "expected a ✓ success marker after job completion")
+    assert.is_true(vim.wait(300, function()
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        local ok_cfg, cfg = pcall(vim.api.nvim_win_get_config, win)
+        if ok_cfg and cfg.relative ~= "" then
+          local buf = vim.api.nvim_win_get_buf(win)
+          for _, l in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+            if l:find("✓", 1, true) then return false end
+          end
+        end
+      end
+      return true
+    end), "the completed progress dialog must close")
 
     for _, win in ipairs(vim.api.nvim_list_wins()) do
       pcall(vim.api.nvim_win_close, win, true)
@@ -267,6 +279,54 @@ describe("db_browser copy progress cancel", function()
       end
     end
   end
+
+  local function paste_dialog()
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(win)
+        and pcall(vim.api.nvim_win_get_config, win)
+        and vim.api.nvim_win_get_config(win).relative ~= "" then
+        local buf = vim.api.nvim_win_get_buf(win)
+        for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+          if line:find("Source:", 1, true) then return { win = win, buf = buf } end
+        end
+      end
+    end
+  end
+
+  it("closing with q mid-run does not report the copy as complete", function()
+    -- q is the generic close; routing it to on_complete cleared the yank
+    -- register and refreshed the tree while the next job was still running
+    local source = { conn = "s", db = "blog", dialect = "postgres" }
+    local target = { conn = "t", db = "other", dialect = "postgres" }
+    local release
+    local ran = {}
+    local jobs = {
+      { label = "first", work = function(cb) ran[#ran + 1] = "first"; release = cb end },
+      { label = "second", work = function(cb) ran[#ran + 1] = "second"; cb(true, "2", "2ms") end },
+    }
+    local completed = false
+    local start_fn = t.show_paste_progress(source, target, jobs, function()
+      completed = true
+    end)
+    start_fn()
+    vim.wait(500, function() return release ~= nil end)
+    assert.is_not_nil(release, "the first job started")
+
+    local dlg = paste_dialog()
+    assert.is_not_nil(dlg, "progress dialog is open")
+    vim.api.nvim_set_current_win(dlg.win)
+    -- Call the dialog's own q binding; feedkeys in headless did not reach it.
+    local key = vim.fn.maparg("q", "n", false, true)
+    assert.is_truthy(key.callback, "the progress dialog binds q")
+    key.callback()
+    vim.wait(200, function() return paste_dialog() == nil end)
+    assert.is_nil(paste_dialog(), "q closes the progress view")
+    assert.is_false(completed, "closing mid-run must not fire the completion callback")
+
+    if release then release(true, "1", "1ms") end
+    vim.wait(500, function() return #ran == 2 end)
+    close_all_floats()
+  end)
 
   it("exposes a cancel handle and stops the queue without running later jobs", function()
     local source = { conn = "s", db = "blog", dialect = "postgres" }
