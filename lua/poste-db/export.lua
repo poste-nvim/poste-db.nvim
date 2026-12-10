@@ -274,7 +274,13 @@ local function format_json(data_result)
   for _, row in ipairs(rows) do
     local obj = {}
     for i, key in ipairs(keys) do
-      obj[key] = row[i]
+      -- A short row is a real shape (`"rows": [[1]]` under two columns): the
+      -- missing cell is absent, not "this object has no such key". CSV/TSV
+      -- and INSERT keep the cell slot, so JSON emits an explicit null instead
+      -- of silently dropping the field from every later consumer.
+      local cell = row[i]
+      if cell == nil then cell = vim.NIL end
+      obj[key] = cell
     end
     table.insert(objects, obj)
   end

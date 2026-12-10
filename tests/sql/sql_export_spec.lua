@@ -91,7 +91,7 @@ describe("export format_json", function()
     local parsed = vim.json.decode(out)
     assert.same({
       { id = 1, name = "Alice", bio = "hello, world" },
-      { id = 2, name = 'Bob "the" builder' },
+      { id = 2, name = 'Bob "the" builder', bio = vim.NIL },
     }, parsed)
   end)
 
@@ -153,6 +153,16 @@ describe("export format_markdown", function()
     local out = export._test.format_csv(
       data_result({ columns = { { name = "n" } }, rows = { { 1e300 } } }))
     assert.equals("n\n1e+300", out)
+  end)
+
+  it("keeps a missing cell as an explicit null in JSON", function()
+    -- a short row used to lose the trailing key entirely; CSV and INSERT keep
+    -- the empty slot, so JSON must too
+    local out = export._test.format_json({
+      columns = { { name = "a" }, { name = "b" } },
+      rows = { { 1 } },
+    })
+    assert.same({ { a = 1, b = vim.NIL } }, vim.json.decode(out))
   end)
 
   it("survives explicit JSON nulls in columns/rows", function()
