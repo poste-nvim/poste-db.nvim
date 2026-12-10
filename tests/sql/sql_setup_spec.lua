@@ -76,4 +76,16 @@ describe("poste-db config merge", function()
       "siblings outside the merge must keep their defaults")
     config.config.keymaps.sql_source.run = saved_run
   end)
+
+  it("falls back to the default key when the configured value is not a key string", function()
+    -- `run = 42` reached vim.keymap.set and aborted the rest of the install
+    local saved_run = config.config.keymaps.sql_source.run
+    for _, bad in ipairs({ 42, {}, true, vim.NIL }) do
+      config.config.keymaps.sql_source.run = bad
+      assert.equals("<CR>", config.get_keymap("sql_source", "run", "<CR>"), tostring(bad))
+    end
+    config.config.keymaps.sql_source.run = false
+    assert.is_nil(config.get_keymap("sql_source", "run", "<CR>"), "false still disables")
+    config.config.keymaps.sql_source.run = saved_run
+  end)
 end)

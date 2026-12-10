@@ -195,6 +195,12 @@ function M.get_keymap(section, action, default)
   local key = sec[action]
   if key == nil then return default end
   if key == false then return nil end
+  -- Only a key string is usable. A number/table (a typo like `run = 42`, or a
+  -- YAML-ish config converted by hand) reached `vim.keymap.set`, which rejects
+  -- it and aborts the rest of the buffer's keymap install. Fall back to the
+  -- default so the action stays reachable; `false` remains the documented way
+  -- to disable one.
+  if type(key) ~= "string" then return default end
   return key
 end
 
