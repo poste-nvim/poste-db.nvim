@@ -215,42 +215,34 @@ local function md_cell(s)
   return (s:gsub("[\r\n]+", "<br>"):gsub("\\", "\\\\"):gsub("|", "\\|"))
 end
 
-local function format_csv(data_result)
+--- The header-plus-rows shape CSV and TSV share. Each formatter keeps its own
+--- cell escaping; only the walk is common, so a row width or header change
+--- cannot drift between the two.
+local function render_delimited(data_result, cell, sep)
   local cols = normalize_columns(data_result.columns)
   local rows = normalize_rows(data_result.rows)
   local lines = {}
   local header = {}
   for _, col in ipairs(cols) do
-    table.insert(header, csv_cell(export_val(col.name)))
+    table.insert(header, cell(export_val(col.name)))
   end
-  table.insert(lines, table.concat(header, ","))
+  table.insert(lines, table.concat(header, sep))
   for _, row in ipairs(rows) do
     local vals = {}
     for i = 1, #cols do
-      table.insert(vals, csv_cell(export_val(row[i])))
+      table.insert(vals, cell(export_val(row[i])))
     end
-    table.insert(lines, table.concat(vals, ","))
+    table.insert(lines, table.concat(vals, sep))
   end
   return table.concat(lines, "\n")
 end
 
+local function format_csv(data_result)
+  return render_delimited(data_result, csv_cell, ",")
+end
+
 local function format_tsv(data_result)
-  local cols = normalize_columns(data_result.columns)
-  local rows = normalize_rows(data_result.rows)
-  local lines = {}
-  local header = {}
-  for _, col in ipairs(cols) do
-    table.insert(header, tsv_cell(export_val(col.name)))
-  end
-  table.insert(lines, table.concat(header, "\t"))
-  for _, row in ipairs(rows) do
-    local vals = {}
-    for i = 1, #cols do
-      table.insert(vals, tsv_cell(export_val(row[i])))
-    end
-    table.insert(lines, table.concat(vals, "\t"))
-  end
-  return table.concat(lines, "\n")
+  return render_delimited(data_result, tsv_cell, "\t")
 end
 
 local function format_json(data_result)
@@ -292,21 +284,22 @@ local function format_markdown(data_result)
   local rows = normalize_rows(data_result.rows)
   local lines = {}
   local header_parts = {}
+  local sep_parts = {}
   for _, col in ipairs(cols) do
     table.insert(header_parts, md_cell(export_val(col.name)))
-  end
-  table.insert(lines, "| " .. table.concat(header_parts, " | ") .. " |")
-  local sep_parts = {}
-  for _ in ipairs(cols) do
     table.insert(sep_parts, "---")
   end
-  table.insert(lines, "| " .. table.concat(sep_parts, " | ") .. " |")
+  local function md_line(cells)
+    return "| " .. table.concat(cells, " | ") .. " |"
+  end
+  table.insert(lines, md_line(header_parts))
+  table.insert(lines, md_line(sep_parts))
   for _, row in ipairs(rows) do
     local vals = {}
     for i = 1, #cols do
       table.insert(vals, md_cell(export_val(row[i])))
     end
-    table.insert(lines, "| " .. table.concat(vals, " | ") .. " |")
+    table.insert(lines, md_line(vals))
   end
   return table.concat(lines, "\n")
 end
