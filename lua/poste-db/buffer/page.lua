@@ -26,7 +26,9 @@ function M.render_current_view(tab)
   if tab.view_indices then
     total_rows = #tab.view_indices
   else
-    total_rows = tab.layout.total_rows or #tab.layout.rows
+    -- Only the rows the buffer can draw: a server count above the fetched
+    -- page made `P:1/3` while L repainted page 1 forever.
+    total_rows = #tab.layout.rows
   end
 
   local pages = D.apply_page_bounds(tab, total_rows)

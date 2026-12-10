@@ -903,7 +903,11 @@ end
 local render_rows -- forward declaration (defined below; see AGENTS.md "local
 -- function forward declaration")
 function M.render_page(layout, page, page_size)
-  local total_rows = layout.total_rows or #layout.rows
+  -- Pagination counts the rows this buffer can actually draw. A server
+  -- `total_rows` larger than the fetched page advertised phantom pages that
+  -- repainted the same rows; the server count stays on `layout` for callers
+  -- that report it.
+  local total_rows = #layout.rows
   -- `or 1`: a zero page size is not "infinitely many pages" — it is a call
   -- that has no rows to page through, and the ceil would answer nan/inf.
   local total_pages = page_size > 0 and math.ceil(#layout.rows / page_size) or 1

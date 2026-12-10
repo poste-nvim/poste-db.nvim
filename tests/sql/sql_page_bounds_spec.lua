@@ -71,7 +71,15 @@ describe("buffer.page.refresh_page", function()
   before_each(function()
     vim.notify = function() end -- toggle_pagination reports through it
     tab = {
-      layout = { rows = {}, columns = { { name = "id", type = "int" } }, total_rows = 200 },
+      layout = {
+        rows = (function()
+          local rows = {}
+          for i = 1, 200 do rows[i] = { i } end
+          return rows
+        end)(),
+        columns = { { name = "id", type = "int" } },
+        total_rows = 200,
+      },
       meta = { table_name = "t", type = "resultset", row_count = 50,
         data_start_line = 4, data_end_line = 53, col_count = 1 },
       page = 1, page_size = 50, num_pages = 1,
@@ -147,6 +155,19 @@ describe("buffer.page.refresh_page", function()
     assert.equals("render_view", renders[1].fn)
     assert.equals(10, renders[1].size, "renders every row, not one page")
     assert.equals(10, tab.visible_rows)
+  end)
+
+  it("does not page past the rows a truncated response actually carries", function()
+    -- a server row_count above the fetched page used to advertise P:1/3 while
+    -- every L repainted page 1 (there is no page 2 to render)
+    tab.layout.total_rows = 120
+    tab.layout.rows = { { 1 }, { 2 }, { 3 }, { 4 }, { 5 }, { 6 }, { 7 }, { 8 }, { 9 }, { 10 } }
+    tab.meta.row_count = 10
+    tab.view_indices = nil
+    page.refresh_page()
+    assert.equals(1, tab.num_pages, "ten fetched rows are one page")
+    assert.equals("render_page", renders[1].fn)
+    assert.equals(10, renders[1].size)
   end)
 
   it("and when pagination is switched off", function()
