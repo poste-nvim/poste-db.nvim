@@ -116,8 +116,10 @@ local function export_val(v)
   -- %.0f is exact for EVERY integral double (2^53 exported as
   -- 9.007199254741e+15 = …000, off by 8, under the old <2^53 cap) — the same
   -- rule ident.quote_literal follows.
-  if type(v) == "number" and v == math.floor(v) and not util.is_non_finite(v) then
-    return string.format("%.0f", v)
+  local exact = util.exact_integer_text(v)
+  if exact then return exact end
+  if type(v) == "number" and math.abs(v) > util.MAX_SAFE_INTEGER then
+    return string.format("%.6g", v)
   end
   return tostring(v)
 end

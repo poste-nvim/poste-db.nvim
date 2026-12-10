@@ -214,13 +214,12 @@ function M.format_number(val)
   -- strings (the binary's contract), so every integral double is an honest
   -- integer and keeps full decimal form — a 16-digit id rendered as %.6g
   -- rounded the key the user copies.
-  if val == math.floor(val) and math.abs(val) <= 2 ^ 53 then
-    return string.format("%.0f", val)
-  end
+  local exact = util.exact_integer_text(val)
+  if exact then return exact end
   -- Past the exact-integer range: ±inf and magnitudes whose %f form is the
   -- FULL expansion — a Float64 1e300 printed ~300 digits and blew the column
   -- width up with it. Scientific form is the honest display there.
-  if math.abs(val) > 2 ^ 53 then
+  if math.abs(val) > util.MAX_SAFE_INTEGER then
     return string.format("%.6g", val)
   end
   if val ~= 0 and math.abs(val) < 0.0001 then
@@ -815,9 +814,10 @@ function M.plan_resultset_layout(data)
   -- `inf` and `string.rep` raised "not enough memory" while rendering the
   -- panel. A count is a finite whole number or it is just the row list.
   -- `util.finite_number` also clamps past 2^53 now; keep the count itself
-  -- (pagination promises the server's rows) but never derive a gutter wider
-  -- than 17 digits from it.
-  local total_rows = util.finite_number(data.total_rows, #rows)
+  -- (pagination promises the server's rows) for the caller, but never derive
+  -- a gutter narrower than the rows actually rendered: a stale/short
+  -- `total_rows` used to truncate row 10 to `…`.
+  local total_rows = math.max(util.finite_number(data.total_rows, #rows), #rows)
   total_rows = math.max(0, math.floor(total_rows))
   local row_num_width = math.max(1, math.floor(math.log10(math.max(1, total_rows))) + 1)
 

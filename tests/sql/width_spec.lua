@@ -33,6 +33,13 @@ describe("width.display_width (terminal mode)", function()
     assert.equals(5, width.display_width("hello"))
   end)
 
+  it("never measures past the budget when a newline sits inside the prefix", function()
+    -- newline is a control byte paint-wise; the ASCII fast path used to keep
+    -- it, so truncate("a\nb", 2) returned "a\n" — three display cells
+    local out = width.truncate("a\nb", 2)
+    assert.is_true(width.display_width(out) <= 2, ("%q measured %d"):format(out, width.display_width(out)))
+  end)
+
   it("counts a TAB at its real cell width, not one byte per cell", function()
     -- The ASCII fast path used `#s`, so a tab stopped the fast path and the
     -- measured width fell back to the oracle; counting it as 1 misaligned

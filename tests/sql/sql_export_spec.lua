@@ -147,6 +147,14 @@ describe("export format_markdown", function()
     assert.equals("id\n9007199254740992", out)
   end)
 
+  it("does not expand an integral double past 2^53 into 300 digits", function()
+    -- %.0f printed the full expansion of 1e300; the double cannot name that
+    -- integer exactly, so the cell keeps the compact scientific spelling.
+    local out = export._test.format_csv(
+      data_result({ columns = { { name = "n" } }, rows = { { 1e300 } } }))
+    assert.equals("n\n1e+300", out)
+  end)
+
   it("survives explicit JSON nulls in columns/rows", function()
     -- the envelope has been seen carrying nulls (format's armor); export
     -- raised on #vim.NIL / ipairs(vim.NIL) and dropped the whole export

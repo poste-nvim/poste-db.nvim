@@ -298,6 +298,19 @@ end
 --- here keeps every later `%d`/`math.ceil` arithmetic inside the exact range.
 M.MAX_SAFE_INTEGER = 2 ^ 53
 
+--- The decimal text of an integral double the double can name exactly.
+--- `%.0f` is used instead of `tostring` because LuaJIT rewrites a 15-digit
+--- integer in exponent form and rounds its tail (`123456789012345` became
+--- `...340`). Past 2^53 the same `%.0f` prints a long expansion that only
+--- looks exact, so this returns nil and the caller keeps a compact form.
+--- @param v any
+--- @return string|nil nil when `v` is not an exact integral double
+function M.exact_integer_text(v)
+  if type(v) ~= "number" or M.is_non_finite(v) then return nil end
+  if v ~= math.floor(v) or math.abs(v) > M.MAX_SAFE_INTEGER then return nil end
+  return string.format("%.0f", v)
+end
+
 --- `tonumber` that reads a non-finite number as the default, and any finite
 --- magnitude past the exact-integer range as `MAX_SAFE_INTEGER`.
 --- A corrupt stream can deliver `execution_time_ms: 1e999` or an implausible

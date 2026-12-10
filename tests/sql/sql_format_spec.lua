@@ -642,6 +642,22 @@ describe("format_dataset on a response that is not shaped like one", function()
     })
     assert.is_true(layout.row_num_width <= 20, "gutter width " .. layout.row_num_width)
   end)
+
+  it("keeps the gutter wide enough for every row actually rendered", function()
+    -- a stale or short total_rows must not truncate row 10 to "…"
+    local rows = {}
+    for i = 1, 10 do rows[i] = { i } end
+    local layout = sql_format.plan_resultset_layout({
+      type = "resultset", total_rows = 0,
+      results = { { columns = { { name = "n", type = "int" } }, rows = rows } },
+    })
+    local lines = sql_format.render_page(layout, 1, 50)
+    local last_row
+    for _, line in ipairs(lines) do
+      if line:find("│ 10 │", 1, true) then last_row = line end
+    end
+    assert.is_not_nil(last_row, "row 10 must render with its real number:\n" .. table.concat(lines, "\n"))
+  end)
 end)
 
 describe("format wrap_line (translated-SQL footnote rows)", function()

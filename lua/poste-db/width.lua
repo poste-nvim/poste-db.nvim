@@ -235,7 +235,7 @@ function M.truncate(s, max_dw)
     -- unsupported control bytes too, to stay symmetric.
     if #prefix == max_dw
       and not prefix:find("[\128-\255]")
-      and not prefix:find("[%z\1-\9\11-\31\127]")
+      and not prefix:find("[%z\1-\31\127]")
       and (nextb == nil or nextb < 0x80) then
       return prefix
     end

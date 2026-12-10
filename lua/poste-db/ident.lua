@@ -188,10 +188,12 @@ function M.quote_literal(val, dialect)
     -- = 123456789012340, silently shifting the statement's key. `%.0f` emits the
     -- exact integer, so INSERT/UPDATE round-trips the value the row actually has.
     -- (Bigints above 2^53 already arrive as strings, not doubles — see
-    -- `format.cell_to_string` — so they never reach this branch.) A genuinely
-    -- fractional double has no integer form; keep `tostring`, whose exponent is
-    -- still value-preserving.
-    if val == math.floor(val) then return string.format("%.0f", val) end
+    -- `format.cell_to_string` — so they never reach this branch.) Past 2^53
+    -- `%.0f` would print a long, falsely exact expansion; `%.6g` keeps the
+    -- magnitude honest, the same display `format.format_number` uses.
+    local exact = util.exact_integer_text(val)
+    if exact then return exact end
+    if math.abs(val) > util.MAX_SAFE_INTEGER then return string.format("%.6g", val) end
     return tostring(val)
   end
   local s = tostring(val):gsub("'", "''")
