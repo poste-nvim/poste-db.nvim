@@ -768,10 +768,11 @@ function M.render_dataset(lines, meta, opts)
     -- The row set can shrink under a filter without any paginated math running,
     -- so the count is recomputed on both branches — a stale one leaves the
     -- winbar pointing at pages that aren't there.
-    -- Count what this buffer holds, not the server's total: the two differ
-    -- when a page was truncated, and paging over a count with no rows behind
-    -- it renders the same page repeatedly.
-    local total_for_pagination = meta.row_count
+    -- Count the rows this buffer actually holds, not the server's total: the
+    -- two differ when a page was truncated, and paging over a count with no
+    -- rows behind it renders the same page repeatedly. `meta.row_count` is
+    -- only the FIRST rendered page, so it would under-count a fetched result.
+    local total_for_pagination = #tab.layout.rows
     local pages = D.apply_page_bounds(tab, total_for_pagination)
     if tab.pagination_enabled and pages > 1 then
       tab.visible_rows = tab.page_size

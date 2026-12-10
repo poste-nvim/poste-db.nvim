@@ -121,6 +121,23 @@ describe("buffer error rendering", function()
     assert.equals(second, D.T().rows_source)
   end)
 
+  it("counts pages over the rows it fetched, not just the first page", function()
+    -- meta.row_count is the first rendered page (50): paging from it made a
+    -- 250-row result advertise a single page
+    local rows = {}
+    for i = 1, 250 do rows[i] = { i } end
+    local fmt = require("poste-db.format")
+    local lines, meta, layout = fmt.format_dataset({
+      body = vim.json.encode({
+        type = "resultset", total_rows = 250,
+        results = { { columns = { { name = "n", type = "int" } }, rows = rows } },
+      }),
+    })
+    buffer.render_dataset(lines, meta, { layout = layout })
+    assert.equals(5, D.T().num_pages)
+    assert.equals(50, D.T().page_size)
+  end)
+
   it("renders an error tab into the error buffer when switching to it", function()
     -- Two tabs on one request: a resultset and an error. Tab 1 must stay a
     -- resultset so the switch has something to come back to.
