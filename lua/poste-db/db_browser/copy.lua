@@ -625,9 +625,6 @@ function M.paste_objects(source, target, items, triggers, routines, opts)
     table.insert(resolvable, it) -- keep reference order stable
   end
 
-  -- Views fetch their definitions lazily at execution time, so cache them
-  -- here only when the item itself names one (no-op otherwise).
-
   catalog.sizes({ conn = source.conn, db = source.db, dialect = source.dialect }, function(sizes)
     M.resolve_conflict_names(target, resolvable, function(names)
       local plan = {}

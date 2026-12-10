@@ -61,11 +61,12 @@ keymaps), `help.lua` (keymap help). Full index:
 | `buffer/nav.lua` | Cell navigation, raw mode |
 | `buffer/page.lua` | Page-level buffer management |
 | `buffer/search.lua` | Search within results |
-| `format.lua` | Result formatting: table layout, error rendering, row display |
+| `format.lua` | Result formatting: table layout, page/view rendering, error rendering |
+| `buffer/render.lua` | Normalizes rendered pages, extracts the header, builds cell byte maps |
 | `highlights/init.lua` | Extmark highlights for dataset cells |
 | `syntax.lua` | SQL syntax highlighting for source buffers |
 | `dataset.lua` | Dataset data model |
-| `pagination.lua` | Pagination state management |
+| `buffer/page.lua` | Render/refresh the active view, page bounds, cursor placement |
 
 #### Data Manipulation
 
@@ -168,15 +169,14 @@ source buffer → sql/init.lua → extract statement at cursor
 
 ### State Namespace
 
-SQL state is namespaced under `state.sql` in `state.lua`:
+SQL state lives at the top level of `state.lua`:
 
 | Field | Role |
 |-------|------|
-| `state.sql.context` | Current connection + database |
-| `state.sql.last_dataset` | Last rendered dataset |
-| `state.sql.pagination` | Pagination state (page, offset, limit) |
-| `state.sql.cell` | Current cell position (row, col) |
-| `state.sql.connection_info` | Connection metadata (dialect, version) |
+| `state.context` | Current connection + database |
+| `state.last_dataset` | Last rendered dataset |
+| `state.cell` | Current cell position (row, col) |
+| `state.db_browser` | Browser tree/selection state |
 
 ### Connection Resolution
 

@@ -41,11 +41,6 @@ local MENU_DEFS = {
     { letter = "r", label = "Rename Table",        action = "rename",           group = "modify" },
     { letter = "d", label = "Drop Table",           action = "drop_table",       group = "danger" },
   },
-  view = {
-    { letter = "s", label = "SELECT *",            action = "select_star", group = "query" },
-    { letter = "D", label = "Show DDL",            action = "show_ddl",    group = "query" },
-    { letter = "c", label = "Copy Name",           action = "copy_name",   group = "query" },
-  },
   column = {
     { letter = "y", label = "Yank Name",           action = "copy_name",  group = "query" },
     { letter = "r", label = "Rename Column",       action = "rename",     group = "modify" },
