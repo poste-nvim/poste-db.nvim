@@ -17,10 +17,16 @@ local ICON_SCHEMA = "\239\129\187"
 local ICON_TABLE = "\239\131\142"
 local ICON_COLUMN = "\238\170\136"
 
---- Escape `%` for use inside a statusline string.
-local function statusline_escape(s)
-  return (s:gsub("%%", "%%%%"))
+--- Escape `%` in user text for a statusline/winbar string. Both builders
+--- take names and search patterns straight from the wire; `100%` used to make
+--- nvim reject the whole option with E539.
+--- @param s any
+--- @return string
+function M.escape_markup(s)
+  return (tostring(s or ""):gsub("%%", "%%%%"))
 end
+
+local statusline_escape = M.escape_markup
 
 --- Truncate a string to `max` display cells, appending "…"
 --- (width.truncate_ellipsis — see lua/poste-db/width.lua).
@@ -56,19 +62,19 @@ end
 ---@return string
 function M.node_path(conn_name, db_name, schema_name, table_name, column_name)
   local parts = {}
-  if conn_name and conn_name ~= "" then
+  if conn_name and conn_name ~= "" and conn_name ~= vim.NIL then
     parts[#parts + 1] = conn_part(conn_name)
   end
-  if db_name and db_name ~= "" then
+  if db_name and db_name ~= "" and db_name ~= vim.NIL then
     parts[#parts + 1] = db_part(db_name)
   end
-  if schema_name and schema_name ~= "" then
+  if schema_name and schema_name ~= "" and schema_name ~= vim.NIL then
     parts[#parts + 1] = schema_part(schema_name)
   end
-  if table_name and table_name ~= "" then
+  if table_name and table_name ~= "" and table_name ~= vim.NIL then
     parts[#parts + 1] = table_part(table_name)
   end
-  if column_name and column_name ~= "" then
+  if column_name and column_name ~= "" and column_name ~= vim.NIL then
     parts[#parts + 1] = column_part(column_name)
   end
   return table.concat(parts, "  ")

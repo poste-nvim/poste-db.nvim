@@ -59,6 +59,24 @@ describe("db_browser.tree node builders", function()
     assert.equals(" (a)", async._index_columns_suffix({ "a", vim.NIL, 42 }))
   end)
 
+  it("collapses a wrong-typed field at the node boundary", function()
+    -- a table where the schema promises text still reached `" " ..` and
+    -- `:lower()`; a whole listings fetch died on one such row.
+    local node = tree.make_column_node({ name = "id", type = {}, extra = 42 })
+    assert.equals("?", node.meta.col_type)
+    assert.equals(42, node.meta.extra)
+    local lines = tree.flatten_tree({ node }, 0, {})
+    assert.equals(1, #lines)
+
+    local db = tree.make_database_node({ name = {} }, "c", "postgres")
+    assert.equals("?", db.name)
+    assert.equals("c/?", db.full_name)
+    local schema = tree.make_schema_node({ name = "s" }, "c", {})
+    assert.equals("c//s", schema.full_name)
+    local table_ = tree.make_table_node({ name = "t" }, {}, "d", "c")
+    assert.equals("t", table_.full_name)
+  end)
+
   it("reduces an introspect items list to its table elements", function()
     local async = require("poste-db.db_browser.async")
     assert.same({}, async._items_of(nil))

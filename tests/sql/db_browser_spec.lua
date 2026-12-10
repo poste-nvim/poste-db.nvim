@@ -684,6 +684,20 @@ describe("db_browser yank register indicator", function()
     assert.is_nil(text:find("Yanked:", 1, true), "yank fragment moved off the winbar")
   end)
 
+  it("escapes a percent in the search pattern so the winbar stays valid", function()
+    -- `% (` is malformed statusline markup: searching for `100%` raised E539
+    -- on the next render. The escaped text must still be accepted by nvim.
+    local saved = _G.poste_search_info
+    _G.poste_search_info = { pattern = "100%", current = 1, total = 1 }
+    local ok, err = pcall(function()
+      local text = tree.build_winbar({ active = false, selected = {} })
+      assert.is_truthy(text:find("100%%", 1, true))
+      vim.api.nvim_set_option_value("winbar", text, { win = 0 })
+    end)
+    _G.poste_search_info = saved
+    assert.is_true(ok, tostring(err))
+  end)
+
   it("build_statusline shows the yank fragment with a highlight", function()
     yank.set({ kind = "database", conn = "maria-dev", db = "blog", dialect = "mysql" })
     local text = statusline.build("", nil, { active = false, selected = {} }, 80)

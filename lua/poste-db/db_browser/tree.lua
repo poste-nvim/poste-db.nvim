@@ -14,12 +14,28 @@ local M = {}
 --- A JSON `null` decodes to vim.NIL, which is **truthy**, so the `x or ""`
 --- fallback used everywhere here lets it straight through — and every later
 --- `" " .. meta.col_type` or `meta.extra:lower()` then errors out, which for
---- `flatten_tree` means the whole browser refuses to draw. Collapse a null to
---- the fallback at the node boundary, where the value is still cheap to judge.
+--- `flatten_tree` means the whole browser refuses to draw. A wrong-typed
+--- value (a table or number where the schema promises text) reaches the same
+--- concatenations, so both collapse to the fallback here, at the node
+--- boundary where the value is still cheap to judge.
 --- @param value any decoded JSON value
 --- @param fallback any
 function M.null_or(value, fallback)
-  if value == nil or type(value) == "userdata" then return fallback end
+  if value == nil or type(value) == "userdata" or type(value) == "table" then
+    return fallback
+  end
+  return value
+end
+
+--- One-line text from a decoded field, or `fallback` when it names nothing.
+--- Names are concatenated into full paths and handed to `gsub`/`lower`; a
+--- number is still a name (`tostring` it), while a table is not.
+--- @param value any
+--- @param fallback any
+--- @return string|any
+function M.name_or(value, fallback)
+  if value == nil or value == vim.NIL or type(value) == "table" then return fallback end
+  if type(value) == "number" then return tostring(value) end
   return value
 end
 
@@ -54,15 +70,14 @@ function M.make_connection_node(conn_info)
 end
 
 function M.make_database_node(item, conn_name, dialect)
-  -- The name is null_or'd like every other listing field: a null name decodes
-  -- to the truthy vim.NIL, and flatten_tree's `" " .. node.name` (and the
-  -- full_name concatenations below, at construction time) would raise — the
-  -- whole browser refuses to draw. Same fallback the col_type branch uses.
-  local name = M.null_or(item.name, "?")
+  -- The name is name_or'd like every other listing field: a null (or a
+  -- wrong-typed table) name would raise in the full_name concatenation below,
+  -- before the tree even exists. Same fallback the col_type branch uses.
+  local name = M.name_or(item.name, "?")
   return {
     node_type = "database",
     name = name,
-    full_name = conn_name .. "/" .. name,
+    full_name = tostring(conn_name or "") .. "/" .. name,
     children = nil,
     expanded = false,
     loading = false,
@@ -71,11 +86,11 @@ function M.make_database_node(item, conn_name, dialect)
 end
 
 function M.make_schema_node(item, conn_name, database)
-  local name = M.null_or(item.name, "?")
+  local name = M.name_or(item.name, "?")
   return {
     node_type = "schema",
     name = name,
-    full_name = conn_name .. "/" .. database .. "/" .. name,
+    full_name = tostring(conn_name or "") .. "/" .. M.name_or(database, "") .. "/" .. name,
     children = nil,
     expanded = false,
     loading = false,
@@ -84,11 +99,11 @@ function M.make_schema_node(item, conn_name, database)
 end
 
 function M.make_table_node(item, schema, database, conn_name)
-  local name = M.null_or(item.name, "?")
+  local name = M.name_or(item.name, "?")
   return {
     node_type = "table",
     name = name,
-    full_name = (schema and schema .. "." or "") .. name,
+    full_name = (type(schema) == "string" and schema .. "." or "") .. name,
     children = nil,
     expanded = false,
     loading = false,
@@ -116,8 +131,8 @@ function M.make_column_node(item)
     node_type = "column",
     -- statusline/yank do string work on this name; a null column name
     -- (clean_nil makes it nil) would raise there.
-    name = M.null_or(item.name, "?"),
-    full_name = M.null_or(item.name, "?"),
+    name = M.name_or(item.name, "?"),
+    full_name = M.name_or(item.name, "?"),
     children = {},
     expanded = false,
     loading = false,
@@ -187,7 +202,9 @@ function M.flatten_tree(nodes, depth, multi_select)
       if node.meta.is_pk then
         suffix = suffix .. " PK"
       end
-      if node.meta.extra and node.meta.extra:lower():find("auto_increment") then
+      -- extra is a numeric flag on some drivers (`extra: 42`), not always the
+      -- MySQL string "auto_increment"
+      if type(node.meta.extra) == "string" and node.meta.extra:lower():find("auto_increment") then
         suffix = suffix .. " auto_increment"
       end
     end
@@ -378,10 +395,14 @@ function M.build_winbar(multi_select)
   local winbar = " DB Browser"
   local si = _G.poste_search_info
   if si and si.pattern ~= "" then
+    -- The pattern is user text, and statusline markup treats `%` specially:
+    -- searching for `100%` raised E539 ("Illegal character < >") on the next
+    -- render.
+    local pattern = require("poste-db.db_browser.statusline").escape_markup(si.pattern)
     if si.total == 0 then
-      winbar = " Search: " .. si.pattern .. " (0 matches)"
+      winbar = " Search: " .. pattern .. " (0 matches)"
     else
-      winbar = " Search: " .. si.pattern .. " (" .. si.current .. "/" .. si.total .. ")"
+      winbar = " Search: " .. pattern .. " (" .. si.current .. "/" .. si.total .. ")"
     end
   end
 
