@@ -65,8 +65,9 @@ describe("buffer.page.refresh_page", function()
     highlights = package.loaded["poste-db.highlights"],
     notify = vim.notify,
     dataset = D.dataset_buffer,
+    page = package.loaded["poste-db.buffer.page"],
   }
-  local tab, renders, placed_row, highlights
+  local tab, renders, placed_row
 
   before_each(function()
     vim.notify = function() end -- toggle_pagination reports through it
@@ -106,7 +107,11 @@ describe("buffer.page.refresh_page", function()
     package.loaded["poste-db.buffer"] = {
       apply_rendered_page = function() end,
     }
-    highlights = require("poste-db.highlights")
+    package.loaded["poste-db.highlights"] = {
+      highlight_cell = function(_, row) placed_row = row end,
+    }
+    package.loaded["poste-db.buffer.page"] = nil
+    page = require("poste-db.buffer.page")
     package.loaded["poste-db.highlights"] = {
       highlight_cell = function(_, row) placed_row = row end,
     }
@@ -121,6 +126,8 @@ describe("buffer.page.refresh_page", function()
     package.loaded["poste-db.format"] = saved.format
     package.loaded["poste-db.buffer"] = saved.buffer
     package.loaded["poste-db.highlights"] = saved.highlights
+    package.loaded["poste-db.buffer.page"] = saved.page
+    page = saved.page
   end)
 
   it("renders one page and counts the pages the view fills", function()

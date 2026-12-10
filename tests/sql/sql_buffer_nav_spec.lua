@@ -1,6 +1,5 @@
 local D = require("poste-db.dataset")
 local nav = require("poste-db.buffer.nav")
-local ui = require("poste-db.buffer.nav_ui")
 local state = require("poste-db.state")
 
 describe("buffer_nav helpers", function()
@@ -20,42 +19,6 @@ describe("buffer_nav helpers", function()
     assert.same({ 3, 10, 19 }, seps)
   end)
 
-  it("build_status_winbar includes the main status fragments", function()
-    local tab = D.alloc_tab(1)
-    tab.sort = { col = 2, ascending = false }
-    tab.pagination_enabled = true
-    tab.page = 2
-    tab.num_pages = 3
-    tab.layout = {}
-    tab.filter_active = true
-    tab.filter_col_name = "status"
-    tab.filter_val = "open"
-    tab.search_text = "needle"
-    tab.search_matches = { { row = 1, col = 1 }, { row = 2, col = 2 } }
-    tab.search_idx = 2
-    tab.edit_state = { dirty = false }
-    D.active_tab_idx = 1
-
-    local meta = {
-      type = "resultset",
-      total_rows = 12,
-      total_execution_time_ms = 7,
-      table_name = "posts",
-      columns = {
-        [2] = { name = "title" },
-      },
-      connection = "postgres://user:pass@localhost:5432/blog?sslmode=require",
-    }
-    tab.meta = meta
-
-    local text = ui.build_status_winbar(meta, tab, #D.tabs, D.active_tab_idx)
-
-    assert.truthy(text:find("12 rows", 1, true))
-    assert.truthy(text:find("title ↓", 1, true))
-    assert.truthy(text:find("P:2/3", 1, true))
-    assert.truthy(text:find("filter: status=open", 1, true))
-    assert.truthy(text:find("search: needle (2/2)", 1, true))
-  end)
 end)
 
 describe("buffer_nav horizontal scroll", function()

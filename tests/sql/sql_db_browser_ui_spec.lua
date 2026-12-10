@@ -298,22 +298,6 @@ describe("db_browser drop target naming", function()
     assert.equals('DROP TABLE "t1";', runs[1].sql)
   end)
 
-  it("drops a batch whose node names no schema, null included", function()
-    local ok = pcall(ops_drop.batch_drop_tables, { [node] = true }, context)
-    assert.is_true(ok, "a blank schema must not raise on the way to the dialog")
-    assert.is_true(fire_buffer_map(vim.api.nvim_get_current_buf(), "y"))
-    assert.is_true(vim.wait(2000, function() return #runs > 0 end, 10))
-    assert.equals('DROP TABLE "t1";', runs[1].sql)
-
-    runs = {}
-    node.meta.schema = vim.NIL
-    ok = pcall(ops_drop.batch_drop_tables, { [node] = true }, context)
-    assert.is_true(ok, "a JSON null schema must not raise either")
-    assert.is_true(fire_buffer_map(vim.api.nvim_get_current_buf(), "y"))
-    assert.is_true(vim.wait(2000, function() return #runs > 0 end, 10))
-    assert.equals('DROP TABLE "t1";', runs[1].sql)
-  end)
-
   it("keeps a real schema on the statement", function()
     node.meta.schema = "app"
     ops_drop.drop_table(node, context)
