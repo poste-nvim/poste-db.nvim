@@ -251,7 +251,7 @@ function M.fetch_children(node, callback, search_dir, opts)
     end
 
   elseif node.node_type == "database" then
-    if dialect == "postgres" then
+    if const.has_table_schema(dialect) then
       M.run_introspect(conn, "schemas", nil, nil, node.name, function(result)
         if guard() then return end
         node.loading = false

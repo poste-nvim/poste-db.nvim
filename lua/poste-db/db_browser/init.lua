@@ -1,5 +1,6 @@
 local config = require("poste-db.config")
 local sql_state = require("poste-db.state")
+local const = require("poste-db.constants")
 
 local tree = require("poste-db.db_browser.tree")
 local async = require("poste-db.db_browser.async")
@@ -782,8 +783,13 @@ function M.navigate_to_table(conn_name, db_name, table_name, column_name)
         return
       end
 
-      if dialect == "postgres" then
-        local target_schema = schema_name or "public"
+      if const.has_table_schema(dialect) then
+        -- The default schema differs per engine: Postgres searches `public`
+        -- first, MSSQL binds bare names to the login's schema (usually
+        -- `dbo`), so a goto-definition from a `sales.orders` reference must
+        -- open the schema the SQL named, not the first one in the tree.
+        local target_schema = schema_name
+          or (const.normalize_dialect(dialect) == "mssql" and "dbo" or "public")
         db_node.loading = true
         vim.schedule(function() render_tree() end)
         async.fetch_children(db_node, function()

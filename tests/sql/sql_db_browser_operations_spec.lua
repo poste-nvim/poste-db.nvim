@@ -91,6 +91,19 @@ describe("db_browser operations qualified_table_ref", function()
     assert.equals("`users`", t.qualified_table_ref(table_node(), "mysql"))
   end)
 
+  it("keeps the MSSQL schema, and the database when the browser knows it", function()
+    -- a two-part name would bind the table to the login's default schema
+    assert.equals("[sales].[users]",
+      t.qualified_table_ref(table_node({ meta = { schema = "sales" } }), "mssql"))
+    assert.equals("[ERP].[sales].[users]",
+      t.qualified_table_ref(table_node({ meta = { schema = "sales", database = "ERP" } }), "mssql"))
+    -- with no schema on the node, name the database so the ref cannot bind
+    -- to a table of the same name in the session's current database
+    assert.equals("[ERP].[users]",
+      t.qualified_table_ref(table_node({ meta = { database = "ERP" } }), "mssql"))
+    assert.equals("[users]", t.qualified_table_ref(table_node({ meta = {} }), "mssql"))
+  end)
+
   -- A schema node's name comes from an introspection row, so "there is no
   -- schema here" arrives as `""`, and a JSON null as `vim.NIL` — both truthy.
   -- The generator trusted any truthy name and joined the prefix anyway: `""`
@@ -222,13 +235,14 @@ describe("db_browser operations build_alter_column_sql (dialect spellings)", fun
   end)
 
   it("mssql drops the TYPE keyword and comments the DEFAULT constraint", function()
-    local sql = t.build_alter_column_sql(table_node(), column_node(), {
+    local sql = t.build_alter_column_sql(
+      table_node({ meta = { schema = "dbo", database = "blog" } }), column_node(), {
       col_type = "NVARCHAR(100)", nullable = false, default_val = "0", comment_val = nil,
     }, "mssql")
     assert.same({
-      "ALTER TABLE [users] ALTER COLUMN [email] NVARCHAR(100) NOT NULL;",
+      "ALTER TABLE [blog].[dbo].[users] ALTER COLUMN [email] NVARCHAR(100) NOT NULL;",
       "-- DEFAULT needs a separate named constraint:",
-      "-- ALTER TABLE [users] ADD CONSTRAINT DF_email DEFAULT 0 FOR [email];",
+      "-- ALTER TABLE [blog].[dbo].[users] ADD CONSTRAINT DF_email DEFAULT 0 FOR [email];",
     }, sql)
   end)
 

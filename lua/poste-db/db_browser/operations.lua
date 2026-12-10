@@ -438,7 +438,7 @@ end
 --- to emit `"analytics"."analytics"."events"`, naming no table at all.
 local function new_table_ref(table_name, schema, dialect)
   local qualified = ident.quote_ref(table_name, dialect)
-  if schema and dialect == "postgres" and not ident.is_qualified(table_name) then
+  if schema and const.has_table_schema(dialect) and not ident.is_qualified(table_name) then
     qualified = ident.quote(schema, dialect) .. "." .. qualified
   end
   return qualified

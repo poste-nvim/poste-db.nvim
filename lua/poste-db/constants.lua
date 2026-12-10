@@ -162,6 +162,18 @@ function M.is_mysql(dialect)
   return M.normalize_dialect(dialect) == "mysql"
 end
 
+--- True when a table lives under a schema the browser may need to name.
+--- MySQL/ClickHouse have no schema layer inside one database (the dot names
+--- the database), and SQLite's `main` prefix is optional; Postgres and MSSQL
+--- resolve a two-part name against a search path / the login's default
+--- schema, so a generated ref must carry the schema the row came from.
+--- @param dialect any
+--- @return boolean
+function M.has_table_schema(dialect)
+  local base = M.normalize_dialect(dialect)
+  return base == "postgres" or base == "mssql"
+end
+
 --- Connection URL scheme prefixes → base dialect, ordered, first match wins
 --- (the prefixes are mutually exclusive, so the order is not load-bearing —
 --- but it is the order the Rust mirror reads too).

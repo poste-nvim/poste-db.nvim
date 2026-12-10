@@ -882,6 +882,32 @@ describe("db_browser prefetch_children", function()
     assert.is_truthy(#calls >= 1 or #conn.children[1].children ~= nil)
     async_mod.run_introspect = orig
   end)
+
+  it("expands schemas for mssql just like postgres", function()
+    -- MSSQL supports the database → schema → table hierarchy; a
+    -- database-only listing showed the default schema and hid every other.
+    local calls = {}
+    local orig = async_mod.run_introspect
+    async_mod.run_introspect = function(conn, itype, _, __, ___, cb)
+      table.insert(calls, itype)
+      cb({ items = itype == "schemas" and { { name = "dbo" }, { name = "sales" } } or {} })
+      return 1
+    end
+
+    local conn = tree.make_connection_node({ name = "mssql", dialect = "mssql" })
+    local db = tree.make_database_node({ name = "ERP" }, "mssql", "mssql")
+    db.parent = conn
+    conn.children = { db }
+
+    local done = false
+    async_mod.fetch_children(db, function() done = true end, "/tmp")
+    vim.wait(500, function() return done end)
+    assert.is_true(vim.tbl_contains(calls, "schemas"), "mssql database expands to schemas")
+    assert.equals(2, #db.children)
+    assert.equals("schema", db.children[1].node_type)
+
+    async_mod.run_introspect = orig
+  end)
 end)
 
 ------------------------------------------------------------------------------

@@ -48,7 +48,12 @@ function M.insert_into_source(context, lines, cursor_offset, cursor_col)
 end
 
 --- Qualified, quoted table reference for generated SQL.
---- PG applies the schema prefix; other dialects quote the bare name.
+--- Postgres and MSSQL apply the schema prefix (a two-part name binds to the
+--- search path / login's default schema otherwise); MySQL, SQLite and
+--- ClickHouse quote the bare name (their dot names a database, or nothing).
+--- MSSQL also prefixes the database when the browser knows it — T-SQL
+--- accepts `[db].[schema].[table]`, and without it a ref built from another
+--- database in the tree would resolve in the session's current one.
 ---
 --- `meta.schema` is a name inherited from an introspection row or a connection
 --- entry, so "unusable" arrives in two shapes and both used to emit wrong SQL.
@@ -61,11 +66,18 @@ end
 --- half-covered.
 function M.qualified_table_ref(table_node, dialect)
   local schema = core_util.named(table_node.meta and table_node.meta.schema)
-  local schema_prefix = ""
-  if schema and dialect == "postgres" then
-    schema_prefix = ident.quote(schema, dialect) .. "."
+  local database = core_util.named(table_node.meta and table_node.meta.database)
+  local parts = {}
+  if const.normalize_dialect(dialect) == "mssql" and database then
+    -- A browser table knows its database; without it the ref can bind to a
+    -- same-named table in the session's current database.
+    parts[#parts + 1] = ident.quote(database, dialect)
   end
-  return schema_prefix .. ident.quote(table_node.name, dialect)
+  if schema and const.has_table_schema(dialect) then
+    parts[#parts + 1] = ident.quote(schema, dialect)
+  end
+  parts[#parts + 1] = ident.quote(table_node.name, dialect)
+  return table.concat(parts, ".")
 end
 
 --- `ALTER TABLE … ADD COLUMN`, spelled once.
@@ -114,6 +126,8 @@ local function sp_rename(old_ref, new_name, object_kind)
 end
 
 --- `schema.table` (or a bare table) as sp_rename wants it: plain names.
+--- sp_rename only renames inside the current database, so the database is
+--- deliberately not part of this ref even when the node carries one.
 local function mssql_object_ref(node)
   local schema = core_util.named(node.meta and node.meta.schema)
   if schema then return schema .. "." .. node.name end

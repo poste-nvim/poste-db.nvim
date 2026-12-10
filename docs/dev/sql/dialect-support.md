@@ -130,6 +130,13 @@ Pure stub tests following the existing `tests/sql/*_spec.lua` conventions:
 **`tables_db_flag` classification** (current): postgres/postgresql/sqlite/mssql
 → `--schema`; mysql/mariadb (and unknown) → `--database`.
 
+**Schema-aware table refs** (`constants.has_table_schema`): postgres and
+mssql resolve a two-part name through a search path / the login's default
+schema, so browser-generated SQL carries the schema row (`qualified_table_ref`,
+the browser's schema tree, table_info's `--schema`). mysql/clickhouse/sqlite
+do not — their dot names a database, or nothing. MSSQL additionally prefixes
+the database when the node carries one (`[db].[schema].[table]`).
+
 **`SYSTEM_SCHEMAS`** (consumed by `semantic_diagnostics.lua`): today the pg
 family + mysql family + `sys` + `guest`; add `system` for ClickHouse/Trino.
 

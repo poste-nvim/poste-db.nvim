@@ -329,6 +329,25 @@ describe("editor column metadata parsers on hostile wire shapes", function()
   end)
 end)
 
+describe("editor column mssql primary key query", function()
+  it("scopes the lookup to the table's schema", function()
+    -- there was no mssql template at all, so ensure_primary_key silently
+    -- returned without a PK: commit fell back to an all-column WHERE
+    local q = column._test.build_pk_query("mssql", "sales.orders", "ERP", nil)
+    assert.truthy(q, "mssql has a PK query")
+    assert.truthy(q:find("'orders'", 1, true))
+    assert.truthy(q:find("'sales'", 1, true))
+    assert.truthy(q:find("PRIMARY KEY", 1, true))
+  end)
+
+  it("defaults to dbo and honours an explicit schema", function()
+    local bare = column._test.build_pk_query("mssql", "orders", "ERP", nil)
+    assert.truthy(bare:find("'dbo'", 1, true))
+    local explicit = column._test.build_pk_query("mssql", "orders", "ERP", "sales")
+    assert.truthy(explicit:find("'sales'", 1, true))
+  end)
+end)
+
 -- The layout's table_name/database/schema are decoded wire data (or copied
 -- from it). `x or ""` keeps the truthy vim.NIL and lets a number/table
 -- through, and the name then reached `:gsub`/`..` — raising out of

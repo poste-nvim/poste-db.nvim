@@ -44,6 +44,18 @@ local METADATA_QUERIES = {
       SELECT name AS column_name, dflt_value AS column_default, pk AS IS_PK
       FROM pragma_table_info('%s')
     ]],
+    mssql = [[
+      SELECT c.COLUMN_NAME AS column_name, c.COLUMN_DEFAULT AS column_default,
+        CASE WHEN k.COLUMN_NAME IS NOT NULL THEN 1 ELSE 0 END AS IS_PK
+      FROM INFORMATION_SCHEMA.COLUMNS c
+      LEFT JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
+        ON k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME
+        AND k.CONSTRAINT_NAME IN (
+          SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+          WHERE CONSTRAINT_TYPE = 'PRIMARY KEY'
+            AND TABLE_SCHEMA = c.TABLE_SCHEMA AND TABLE_NAME = c.TABLE_NAME)
+      WHERE c.TABLE_NAME = '%s' AND c.TABLE_SCHEMA = '%s'
+    ]],
   },
   enums = {
     postgres = [[
@@ -111,6 +123,15 @@ local function build_pk_query(dialect, table_name, db, schema)
     return string.format(template, safe_table, safe_schema, safe_table, safe_schema)
   elseif dialect == "sqlite" then
     return string.format(template, safe_table)
+  elseif dialect == "mssql" then
+    local parts = require("poste-db.ident").split_qualified(table_name)
+    local bare = table_name
+    if parts then
+      bare = parts[#parts]
+      schema = schema or parts[#parts - 1]
+    end
+    schema = schema or "dbo"
+    return string.format(template, bare:gsub("'", "''"), schema:gsub("'", "''"))
   end
   return nil
 end
@@ -415,6 +436,7 @@ M._test = {
   parse_pk_results = parse_pk_results,
   parse_mysql_enum_body = parse_mysql_enum_body,
   parse_postgres_enum_body = parse_postgres_enum_body,
+  build_pk_query = build_pk_query,
 }
 
 return M

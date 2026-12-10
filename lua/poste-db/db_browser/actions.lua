@@ -482,7 +482,6 @@ function M.show_table_info(buf_line, context)
   -- replace_database_in_url — the table info came back for the wrong target.
   local schema = core_util.named(table_node.meta and table_node.meta.schema)
   local database = core_util.named(table_node.meta and table_node.meta.database)
-  local dialect = get_dialect(table_node, context.root_nodes)
 
   local connections = require("poste-db.connections")
   local url, url_err = connections.resolve_connection_url(conn)
@@ -492,7 +491,9 @@ function M.show_table_info(buf_line, context)
   end
 
   local cmd = { "introspect", "--connection-url", url, "--type", "table_info", "--table", table_node.name }
-  if dialect == "postgres" and schema then
+  -- MSSQL's table_info also takes --schema; without it the probe uses `dbo`
+  -- for a table browsed under another schema.
+  if schema then
     table.insert(cmd, "--schema"); table.insert(cmd, schema)
   end
   if database then

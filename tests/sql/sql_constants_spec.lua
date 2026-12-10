@@ -1,6 +1,15 @@
 local const = require("poste-db.constants")
 
 describe("constants helpers", function()
+  it("knows which dialects resolve a table through a schema", function()
+    for _, d in ipairs({ "postgres", "postgresql", "mssql" }) do
+      assert.is_true(const.has_table_schema(d), d)
+    end
+    for _, d in ipairs({ "mysql", "mariadb", "sqlite", "clickhouse", nil }) do
+      assert.is_false(const.has_table_schema(d), tostring(d))
+    end
+  end)
+
   it("detects section markers", function()
     assert.is_true(const.is_section_marker("###"))
     assert.is_true(const.is_section_marker("   ### refresh"))
