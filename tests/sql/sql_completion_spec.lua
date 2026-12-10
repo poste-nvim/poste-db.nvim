@@ -975,10 +975,10 @@ end)
 -- Requires Rust binary. Skip if not found.
 -- Authoritative drift tests are in Rust: test_lua_fallback_functions_are_subset,
 -- test_lua_keywords_recognized_by_rust.
-local data = require("poste-db.completion.data")
+local completion_data = require("poste-db.completion.data")
 describe("Rust/Lua function drift", function()
   it("every Lua SQL_FUNCTIONS entry exists in Rust known_functions()", function()
-    local binary = data.find_binary()
+    local binary = completion_data.find_binary()
     if not binary then
       print("SKIP: Rust binary not found")
       assert.is_true(true)
@@ -999,7 +999,7 @@ describe("Rust/Lua function drift", function()
     local rust_set = {}
     for _, f in ipairs(rust.functions) do rust_set[f] = true end
     local missing = {}
-    for _, f in ipairs(data.SQL_FUNCTIONS) do
+    for _, f in ipairs(completion_data.SQL_FUNCTIONS) do
       if not rust_set[f] then table.insert(missing, f) end
     end
     assert.equals(0, #missing,
@@ -1405,7 +1405,7 @@ describe("get_tables_and_alias", function()
 end)
 
 describe("completion data ensure_* first-callback delivery", function()
-  local data = require("poste-db.completion.data")
+  local data = completion_data
   local state = require("poste-db.state")
 
   local saved_binary, saved_ctx_mod

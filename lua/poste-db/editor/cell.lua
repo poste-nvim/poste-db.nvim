@@ -1,7 +1,6 @@
 --- Dataset cell editor — pure functions for value conversion, validation,
 --- edit state tracking. No vim.ui calls (those are in nav.lua).
 
-local ident = require("poste-db.ident")
 local types = require("poste-db.types")
 local lex = require("poste-db.lex")
 local util = require("poste-db.util")

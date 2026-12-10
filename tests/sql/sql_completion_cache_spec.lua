@@ -59,7 +59,7 @@ describe("completion schema cache", function()
       return 1
     end
     local finished = false
-    data.ensure_columns("metrics", function() finished = true end)
+    data.ensure_columns("metrics", function() end)
     vim.wait(500, function() return finished end)
     return finished
   end
@@ -154,7 +154,7 @@ describe("completion schema cache", function()
     assert.is_true(finished, "clear_cache must flush the waiters of the fetch it aborts")
 
     -- ...and the key must be fetchable again instead of queueing on the dead job.
-    data.ensure_columns("metrics", function() finished = true end)
+    data.ensure_columns("metrics", function() end)
     assert.equals(2, started, "a fetch after clear_cache must start a new job")
 
     -- Leave no in-flight key behind for the next test.

@@ -286,11 +286,11 @@ describe("format render_view empty view", function()
         total_execution_time_ms = vim.NIL,
         results = { { columns = { { name = "id" } }, rows = { { 1 } } } },
       }
-      local ok, layout = pcall(sql_format.plan_resultset_layout, data)
+      local ok, planned = pcall(sql_format.plan_resultset_layout, data)
       assert.is_true(ok, "planning must not raise for total_rows=" .. tostring(total))
-      assert.equals(1, layout.total_rows)
-      assert.equals(0, layout.execution_time_ms)
-      assert.is_true(pcall(sql_format.render_page, layout, 1, 10))
+      assert.equals(1, planned.total_rows)
+      assert.equals(0, planned.execution_time_ms)
+      assert.is_true(pcall(sql_format.render_page, planned, 1, 10))
     end
   end)
 

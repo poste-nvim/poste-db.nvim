@@ -555,16 +555,16 @@ describe("export non-table column/row elements", function()
   local info_ = { table_name = "t", dialect = "postgres" }
 
   it("text formats render the nameless columns as empty headers", function()
-    local export = require("poste-db.export")
+    local export_mod = require("poste-db.export")
     for _, f in ipairs({ "format_csv", "format_tsv", "format_json", "format_markdown" }) do
-      local ok, err = pcall(export._test[f], data, info_)
+      local ok, err = pcall(export_mod._test[f], data, info_)
       assert.is_true(ok, f .. ": " .. tostring(err))
     end
   end)
 
   it("SQL export refuses the nameless columns instead of emitting `, )`", function()
-    local export = require("poste-db.export")
-    local ok, err = pcall(export._test.format_sql_insert, data, info_)
+    local export_mod = require("poste-db.export")
+    local ok, err = pcall(export_mod._test.format_sql_insert, data, info_)
     assert.is_false(ok)
     assert.matches("has no name", tostring(err))
   end)

@@ -108,7 +108,7 @@ describe("db_browser paste target resolution", function()
     -- postgres yank pasted onto sqlite passed copy.lua's dialect-mismatch
     -- guard while running postgres catalog/DDL SQL against the sqlite
     -- connection. The walk-up's connection node must win before the yank.
-    local conn, table_ = sqlite_chain()
+    local _, table_ = sqlite_chain()
     local target = t.resolve_paste_target(table_, entry("table", "postgres"))
     assert.equals("sqlite", target.dialect)
   end)
