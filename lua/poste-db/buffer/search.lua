@@ -494,10 +494,7 @@ function M.find_column()
   end
 
   local picker = require("poste-db.select")
-  local items = {}
-  for i, col in ipairs(tab.meta.columns) do
-    items[i] = { key = tostring(i), name = col.name or "", description = col.type or "?" }
-  end
+  local items = M.column_picker_items(tab.meta.columns)
 
   picker.select(items, "Find column", function(choice)
     if not choice then return end
@@ -510,6 +507,19 @@ function M.find_column()
     sql_highlights.highlight_cell(D.dataset_buffer, row, idx, tab.meta, line, cs)
     require("poste-db.buffer.header").update()
   end)
+end
+
+--- The picker rows `find_column` shows. A name the wire omitted must still be
+--- selectable and searchable.
+--- @param columns table[]
+--- @return table[]
+function M.column_picker_items(columns)
+  local items = {}
+  for i, col in ipairs(columns) do
+    local name = util.named(col.name) or ("column " .. i)
+    items[i] = { key = tostring(i), name = name, description = col.type or "?" }
+  end
+  return items
 end
 
 --- Refresh the winbar after the search state changed (filter applied, jump
@@ -533,6 +543,7 @@ M._test = {
   search_text_of = search_text_of,
   same_value = same_value,
   compute_matches = compute_matches,
+  column_picker_items = M.column_picker_items,
 }
 
 return M

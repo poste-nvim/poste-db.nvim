@@ -176,3 +176,18 @@ describe("buffer_search compute_matches", function()
     assert.same({ { row = 1, col = 1 }, { row = 3, col = 1 } }, tab.search_matches)
   end)
 end)
+
+describe("buffer_search column_picker_items", function()
+  it("names a column the wire left nameless", function()
+    -- a blank label left the picker row unsearchable and ambiguous
+    local items = search._test.column_picker_items({
+      { name = "id", type = "int" },
+      { name = vim.NIL, type = "text" },
+      { type = "text" },
+    })
+    assert.equals("id", items[1].name)
+    assert.equals("column 2", items[2].name)
+    assert.equals("column 3", items[3].name)
+    assert.equals("2", items[2].key)
+  end)
+end)

@@ -198,7 +198,7 @@ function M.alloc_tab(idx)
     M.tabs[idx] = {
       meta = nil, lines = nil, padded = nil,
       header_text = nil, header_index = nil,
-      sort = nil, original_rows = nil, is_sorting = false,
+      sort = nil, is_sorting = false,
       data = nil,
       cursor = { row = 1, col = 1 },
       leftcol = 0,

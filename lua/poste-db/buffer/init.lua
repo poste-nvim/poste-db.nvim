@@ -679,7 +679,6 @@ function M.render_dataset(lines, meta, opts)
   -- stayed in sorted order and the winbar lost its arrow.
   if not (tab.is_sorting or opts.keep_view) then
     tab.sort = nil
-    tab.original_rows = nil
   end
 
   if meta and meta.type == "resultset" then
@@ -907,7 +906,6 @@ M._test = {
     return {
       meta = t.meta,
       sort = t.sort,
-      original_rows = t.original_rows,
       is_sorting = t.is_sorting,
       data = t.data,
       cursor = { row = t.cursor.row, col = t.cursor.col },
