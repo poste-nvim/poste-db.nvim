@@ -279,32 +279,8 @@ local function start_batch_drop(items, conn_label, search_dir, context)
       end
       return
     end
-    local summary_lines = {
-      "  Succeeded: " .. completed .. "  |  Failed: " .. failed,
-      "",
-    }
-    -- Sorted: pairs() order reshuffles between runs; the summary reads in a
-    -- stable order.
-    local names = {}
-    for label in pairs(errors) do table.insert(names, label) end
-    table.sort(names)
-    for _, label in ipairs(names) do
-      summary_lines[#summary_lines + 1] = "  ✘ " .. label
-      local clean = tostring(errors[label] or ""):gsub("\n", " "):gsub("\r", "")
-      for _, chunk in ipairs(util.wrap_utf8(clean, 50)) do
-        summary_lines[#summary_lines + 1] = "      " .. chunk
-      end
-    end
-    local height = math.min(math.max(6, 4 + #summary_lines), 24)
-    local sdlg = dialog.open({
-      title = "Drop Complete",
-      width = 60,
-      height = height,
-      border = "rounded",
-      backdrop = false,
-    })
-    sdlg:update(summary_lines)
-    vim.keymap.set("n", "q", function() sdlg:close() end, { buffer = sdlg.buf, noremap = true, silent = true, nowait = true })
+    require("poste-db.db_browser.copy_progress").show_summary_dialog(
+      completed, failed, errors, "Drop Complete")
   end
 
   local function refresh_all_parents()

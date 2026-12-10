@@ -152,7 +152,14 @@ function M.show_paste_confirm(source, target, plan, sizes, on_confirm, on_cancel
   dlg:update(lines)
 end
 
-function M.show_summary_dialog(completed, failed, errors)
+--- Shared batch summary: one dialog shape for a copy or a drop that had
+--- failures. `title` names the batch; the caller keeps any follow-up refresh
+--- it needs.
+--- @param completed number
+--- @param failed number
+--- @param errors table<string, any>
+--- @param title string|nil
+function M.show_summary_dialog(completed, failed, errors, title)
   local lines = {
     "  Succeeded: " .. completed .. "  |  Failed: " .. failed,
     "",
@@ -178,7 +185,7 @@ function M.show_summary_dialog(completed, failed, errors)
   height = math.min(height, 24)
 
   local dlg = dialog.open({
-    title = "Copy Complete",
+    title = title or "Copy Complete",
     width = 60,
     height = height,
     border = "rounded",
