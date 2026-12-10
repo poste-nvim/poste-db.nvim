@@ -99,6 +99,16 @@ describe("source_format best", function()
     assert.equals("sqlfmt", t.best("postgres"))
   end)
 
+  it("does not pick a Postgres-only formatter for another dialect", function()
+    -- pg_format was marked dialect-agnostic and won for mysql
+    t.set_detected({ pg_format = true, sqlfmt = true })
+    assert.equals("sqlfmt", t.best("mysql"))
+    -- with nothing else installed it stays the fallback; format_text then
+    -- reports pg_format's own parse failure
+    t.set_detected({ pg_format = true })
+    assert.equals("pg_format", t.best("postgres"))
+  end)
+
   it("prefers higher-priority installed formatters", function()
     t.set_detected({ sqlfluff = true, sqlfmt = true })
     assert.equals("sqlfluff", t.best("postgres"))

@@ -50,7 +50,11 @@ local FORMATTERS = {
     bin = "pg_format",
     args = { "-" },
     pipe_stdin = true,
-    supports_dialect = false,
+    -- pg_format only parses PostgreSQL. Claiming "dialect-agnostic" made it
+    -- win for MySQL ahead of a dialect-aware formatter.
+    supports_dialect = true,
+    default_dialect = "postgres",
+    dialect_map = { postgres = "postgres", postgresql = "postgres" },
   },
   sqlfmt = {
     name = "sqlfmt",

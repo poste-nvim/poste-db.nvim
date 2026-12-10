@@ -321,7 +321,8 @@ local function normalize_type(raw)
   -- describe row, so a row missing the key carries null) used to pass this
   -- guard and raise on `raw:lower()`. The same holds for any other non-string
   -- (a number/table from a malformed envelope) — format_dataset is called
-  -- unpcall'd from five seams, so the raise dropped the whole response.
+  -- unpcall'd from every production seam, so the raise dropped the whole
+  -- response.
   if type(raw) ~= "string" then return "" end
   local t = types.unwrap_modifier(raw:lower())
   local map = {
@@ -436,9 +437,9 @@ local function calc_column_widths(columns, rows, max_width, max_col_width, row_n
 
   for _, row in ipairs(rows) do
     -- A row that is not a sequence of cells (a malformed or hand-built
-    -- response) is skipped rather than fatal: format_dataset is called
-    -- unpcall'd from four seams, so a raise here drops the whole response —
-    -- the user sees nothing at all for a query the server answered.
+    -- response) is skipped rather than fatal: format_dataset is called from
+    -- unpcall'd seams, so a raise here drops the whole response — the user
+    -- sees nothing at all for a query the server answered.
     if type(row) == "table" then
       for i, val in ipairs(row) do
         if i <= #widths then
@@ -874,9 +875,9 @@ end
 
 --- One rendered row's cells: the row number, then one cell per column.
 --- A row that is not a sequence of cells — or a view index with no row behind
---- it — renders as empty cells instead of raising: `format_dataset` is called
---- unpcall'd from four seams, so a raise here drops the whole response and the
---- user sees nothing at all for a query the server answered.
+--- it — renders as empty cells instead of raising: the render seams do not
+--- pcall, so a raise here drops the whole response and the user sees nothing
+--- at all for a query the server answered.
 local function row_cells(rows, idx, columns, row_number)
   local cells = { tostring(row_number) }
   -- Explicit `if`, not `type(rows[idx]) == "table" and rows[idx] or nil`
