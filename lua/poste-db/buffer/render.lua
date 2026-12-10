@@ -20,6 +20,10 @@ function M.normalize_rendered_page(tab, lines, meta)
   local clean = split_render_lines(lines)
   local has_header = meta and meta.type == "resultset" and meta.header_line
   if not has_header then
+    -- A page with no header (error/affected/empty) must not leave the
+    -- previous resultset's header float showing over it.
+    tab.header_text = nil
+    tab.header_index = nil
     local padded = {}
     for _, line in ipairs(clean) do
       if line == "" then

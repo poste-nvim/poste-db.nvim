@@ -49,6 +49,8 @@ describe("buffer header test helpers", function()
 
   it("normalizes non-resultset lines without inserting header padding", function()
     local tab = buffer._test.create_tab(1)
+    tab.header_text = "│ stale │"
+    tab.header_index = { 1 }
     local padded, out_meta = buffer._test.normalize_rendered_page(tab, {
       "hello",
       "world",
@@ -56,6 +58,8 @@ describe("buffer header test helpers", function()
 
     assert.same({ "  hello", "  world" }, padded)
     assert.equals("raw", out_meta.type)
+    assert.is_nil(tab.header_text, "an error/affected page must drop the old header float")
+    assert.is_nil(tab.header_index)
   end)
 end)
 
