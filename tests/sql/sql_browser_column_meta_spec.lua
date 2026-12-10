@@ -81,6 +81,9 @@ describe("db_browser.tree node builders", function()
     local async = require("poste-db.db_browser.async")
     assert.same({}, async._items_of(nil))
     assert.same({}, async._items_of({ items = vim.NIL }))
+    -- a top-level scalar/null payload used to raise on `result.items`
+    assert.same({}, async._items_of(42))
+    assert.same({}, async._items_of(vim.NIL))
     assert.same({ { name = "t" } }, async._items_of({
       items = { vim.NIL, 42, "x", { name = "t" } },
     }))

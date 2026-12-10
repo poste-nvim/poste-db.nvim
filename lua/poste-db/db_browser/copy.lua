@@ -338,6 +338,12 @@ local function check_response(output, label, on_error)
     on_error("Failed to decode " .. label .. " body")
     return false
   end
+  -- A scalar body (`"body": "42"`) is truthy and decodes; the result readers
+  -- below index it, so it must be rejected as a malformed body here.
+  if type(decoded) ~= "table" then
+    on_error("Malformed " .. label .. " body")
+    return false
+  end
   local r_err = check_result_error(decoded)
   if r_err then
     on_error(tostring(r_err))

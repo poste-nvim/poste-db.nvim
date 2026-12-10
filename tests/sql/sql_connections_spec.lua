@@ -897,6 +897,17 @@ describe("connections env var resolution", function()
       connections.substitute_vars("{{POSTE_TEST_HOST}}/{{POSTE_TEST_LABELS}}", vars))
   end)
 
+  it("treats a non-table envs field as a flat env.json", function()
+    -- `"envs": null` / `"envs": 42` used to be indexed as the section table,
+    -- raising in every config read (statusline included).
+    for _, raw in ipairs({ '{"envs": null, "POSTE_TEST_FLAT": "flat"}',
+                            '{"envs": 42, "POSTE_TEST_FLAT": "flat"}' }) do
+      vim.fn.writefile({ raw }, tmpdir .. "/env.json")
+      local vars = connections.get_env_vars(tmpdir)
+      assert.equals("flat", vars.POSTE_TEST_FLAT, raw)
+    end
+  end)
+
   it("keeps env.json numbers and booleans as usable values", function()
     vim.fn.writefile({
       '{"dev": {"POSTE_TEST_PORT": 5432, "POSTE_TEST_DEBUG": true}}',

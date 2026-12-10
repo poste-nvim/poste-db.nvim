@@ -181,7 +181,9 @@ local function load_env_json_vars(search_dir)
     if ok and data then
       local ok2, parsed = pcall(vim.json.decode, table.concat(data, "\n"))
       if ok2 and type(parsed) == "table" then
-        local envs = parsed.envs or parsed
+        -- `"envs": null` / `"envs": 42` is a malformed file, not a section
+        -- table; indexing it raised in every config read (statusline included).
+        local envs = type(parsed.envs) == "table" and parsed.envs or parsed
         local section = envs[state.current_env or "dev"]
         if type(section) ~= "table" then section = envs end
         if type(section) == "table" then vars = scalar_env_vars(section) end

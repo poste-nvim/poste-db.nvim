@@ -385,6 +385,15 @@ describe("db_browser copy check_response", function()
     assert.equals("Failed to parse DDL response", err)
   end)
 
+  it("rejects a body that decodes to a scalar", function()
+    -- `"body": "42"` is truthy and decodes; the result readers index it
+    local err
+    local ok = t.check_response(envelope({ status = "ok", body = "42" }), "DDL",
+      function(message) err = message end)
+    assert.is_false(ok)
+    assert.equals("Malformed DDL body", err)
+  end)
+
   -- check_response only validates the envelope; the copy readers index
   -- `results[1]`, its columns/rows and each row. A decoded null or scalar at
   -- any of those levels used to raise in the scheduled callback.

@@ -49,7 +49,8 @@ M._index_columns_suffix = index_columns_suffix
 --- on the first `.name`/`.pk` read inside the fetch callback, leaving the node
 --- unexpanded with no error the user could see.
 local function items_of(result)
-  return util.records(result and result.items)
+  local record = util.result_entry(result)
+  return util.records(record.items)
 end
 M._items_of = items_of
 
