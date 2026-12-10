@@ -59,7 +59,7 @@ describe("completion schema cache", function()
       return 1
     end
     local finished = false
-    data.ensure_columns("metrics", function() end)
+    data.ensure_columns("metrics", function() finished = true end)
     vim.wait(500, function() return finished end)
     return finished
   end
