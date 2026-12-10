@@ -62,15 +62,18 @@ describe("buffer.page.refresh_page", function()
     dataset_window = D.dataset_window,
     format = package.loaded["poste-db.format"],
     buffer = package.loaded["poste-db.buffer"],
+    highlights = package.loaded["poste-db.highlights"],
     notify = vim.notify,
+    dataset = D.dataset_buffer,
   }
-  local tab, renders
+  local tab, renders, placed_row, highlights
 
   before_each(function()
     vim.notify = function() end -- toggle_pagination reports through it
     tab = {
       layout = { rows = {}, columns = { { name = "id", type = "int" } }, total_rows = 200 },
-      meta = { table_name = "t" },
+      meta = { table_name = "t", type = "resultset", row_count = 50,
+        data_start_line = 4, data_end_line = 53, col_count = 1 },
       page = 1, page_size = 50, num_pages = 1,
       pagination_enabled = true,
       cursor = { row = 1, col = 1 },
@@ -79,7 +82,9 @@ describe("buffer.page.refresh_page", function()
     D.tabs = { tab }
     D.active_tab_idx = 1
     D.dataset_window = 1000 -- refresh_page only needs it to exist
+    D.dataset_buffer = 1001
     renders = {}
+    placed_row = nil
     package.loaded["poste-db.format"] = {
       render_page = function(_, p, size)
         renders[#renders + 1] = { fn = "render_page", page = p, size = size }
@@ -93,6 +98,10 @@ describe("buffer.page.refresh_page", function()
     package.loaded["poste-db.buffer"] = {
       apply_rendered_page = function() end,
     }
+    highlights = require("poste-db.highlights")
+    package.loaded["poste-db.highlights"] = {
+      highlight_cell = function(_, row) placed_row = row end,
+    }
   end)
 
   after_each(function()
@@ -100,8 +109,10 @@ describe("buffer.page.refresh_page", function()
     D.tabs = saved.tabs
     D.active_tab_idx = saved.active_tab_idx
     D.dataset_window = saved.dataset_window
+    D.dataset_buffer = saved.dataset
     package.loaded["poste-db.format"] = saved.format
     package.loaded["poste-db.buffer"] = saved.buffer
+    package.loaded["poste-db.highlights"] = saved.highlights
   end)
 
   it("renders one page and counts the pages the view fills", function()
@@ -113,6 +124,15 @@ describe("buffer.page.refresh_page", function()
     assert.equals(50, renders[1].size)
     assert.equals(4, tab.num_pages)
     assert.equals(50, tab.visible_rows)
+  end)
+
+  it("moves the cell highlight onto the page it renders", function()
+    -- lines were repainted but the cursor/extmark stayed on the old page, so
+    -- the next edit acted on an invisible row
+    tab.cursor.row = 3
+    tab.page = 2
+    page.refresh_page()
+    assert.equals(3, placed_row, "the highlight follows tab.cursor on the new page")
   end)
 
   it("resets the count when a filter shrinks the view below a page", function()

@@ -79,6 +79,10 @@ function M.refresh_page()
     if tab.cursor.row > page_rows then
       tab.cursor.row = page_rows
     end
+    -- The cursor and the selected-cell extmark must follow the page: leaving
+    -- them on the old page made the next `i`/`dd`/`y` act on a row that was
+    -- no longer visible (the state row still pointed at the previous page).
+    M.place_cursor(tab)
   end
 
   -- Re-create header float if it was closed (e.g. after raw mode toggle)
@@ -86,6 +90,23 @@ function M.refresh_page()
     require("poste-db.buffer.header").update()
   end
   return meta
+end
+
+--- Put the window cursor and the cell highlight on the active cell of the
+--- page currently in the buffer. `refresh_page` used to redraw the lines but
+--- leave both behind on the previous page.
+--- @param tab table active tab (needs .meta and .cursor)
+function M.place_cursor(tab)
+  local meta = tab and tab.meta
+  if not meta or meta.type ~= "resultset" or (meta.row_count or 0) == 0 then return end
+  if not D.dataset_window or not vim.api.nvim_win_is_valid(D.dataset_window) then return end
+  local line_idx = (meta.data_start_line or 1) + (tab.cursor.row or 1) - 1
+  pcall(vim.api.nvim_win_set_cursor, D.dataset_window, { line_idx, 0 })
+  local cs = tab.buffer_col_starts and tab.buffer_col_starts[line_idx]
+  -- Required here, like the rest of page init's peers: a spec that stubs
+  -- `poste-db.highlights` before loading this module must intercept the call.
+  require("poste-db.highlights").highlight_cell(
+    D.dataset_buffer, tab.cursor.row, tab.cursor.col, meta, nil, cs)
 end
 
 function M.prev_page()
