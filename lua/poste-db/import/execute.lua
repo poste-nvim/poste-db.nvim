@@ -137,7 +137,7 @@ function M.execute_import(table_info, valid_rows, col_map, table_cols, callback)
     for i = start_idx, end_idx do
       local row_vals = valid_rows[i]
       local stmt = dml.generate_insert(
-        table_info.schema, table_info.name, norm_cols, row_vals, table_info.dialect)
+        table_info.schema, table_info.name, norm_cols, row_vals, table_info.dialect, nil, false)
       table.insert(sql_parts, stmt)
     end
     local sql_content = conn_prefix .. db_prefix .. table.concat(sql_parts, "\n")

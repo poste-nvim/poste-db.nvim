@@ -198,13 +198,16 @@ end
 ---   edits only; imports pass nil so a crafted cell cannot inject SQL)
 --- @return string|nil sql nil when no dialect-legal statement can be generated
 --- @return string|nil err why generation was refused
-function M.generate_insert(schema, table_name, columns, row_values, dialect, allow_expr)
+--- @param allow_auto boolean|nil treat `[Auto]` as the editor's "use default"
+---   placeholder (default true; imports pass false so literal text survives)
+function M.generate_insert(schema, table_name, columns, row_values, dialect, allow_expr, allow_auto)
+  if allow_auto == nil then allow_auto = true end
   local col_parts = {}
   local val_parts = {}
 
   for i, col in ipairs(columns or {}) do
     local val = row_values and row_values[i]
-    if val ~= "[Auto]" and val ~= nil then
+    if not (allow_auto and val == "[Auto]") and val ~= nil then
       col_parts[#col_parts + 1] = ident.quote(col.name, dialect)
       val_parts[#val_parts + 1] = quote_val(val, dialect, allow_expr, col_type_of(col))
     end

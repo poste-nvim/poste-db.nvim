@@ -281,4 +281,18 @@ describe("import mapping the file to the INSERT, end to end", function()
     assert.equals([[INSERT INTO "public"."t" ("id") VALUES (7);]],
       dml.generate_insert("public", "t", mapping.normalize_columns(cols), valid[1], "postgres"))
   end)
+
+  it("imports the literal text [Auto] instead of the editor placeholder", function()
+    local dml = require("poste-db.dml")
+    local cols = { { name = "id", col_type = "bigint", is_pk = true },
+                   { name = "note", col_type = "text", is_pk = false } }
+    local cm = {
+      { import_idx = 1, import_name = "id", table_col = cols[1], table_idx = 1 },
+      { import_idx = 2, import_name = "note", table_col = cols[2], table_idx = 2 },
+    }
+    local valid = mapping.validate_and_type({ { "1", "[Auto]" } }, cm)
+    assert.equals(
+      [[INSERT INTO "public"."t" ("id", "note") VALUES (1, '[Auto]');]],
+      dml.generate_insert("public", "t", mapping.normalize_columns(cols), valid[1], "postgres", nil, false))
+  end)
 end)
