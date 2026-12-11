@@ -62,7 +62,7 @@ function M.coerce_value(str, col_type, source)
   local s = util.trim(text)
   local is_json = source == "json"
 
-  if s == "" then return is_json and "" or nil end
+  if s == "" then return is_json and text or nil end
 
   -- NULL/true/false literals match case-insensitively: CSV exports write
   -- NULL (databases), null (JSON tools), True/False (Python csv).

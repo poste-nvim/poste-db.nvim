@@ -12,7 +12,7 @@ describe("import mapping coerce_value", function()
     -- JSON strings are data: `""`, "NULL" and surrounding spaces are literal
     -- text, unlike the CSV spellings of null/omitted.
     assert.equals("", mapping.coerce_value("", "text", "json"))
-    assert.equals("", mapping.coerce_value("   ", "text", "json"))
+    assert.equals("   ", mapping.coerce_value("   ", "text", "json"))
     assert.equals("NULL", mapping.coerce_value("NULL", "text", "json"))
     assert.equals("null", mapping.coerce_value("null", "text", "json"))
     assert.equals("  padded  ", mapping.coerce_value("  padded  ", "text", "json"))
