@@ -172,6 +172,12 @@ local function apply_cell_edit(tab, row_idx, col_idx, new_val)
   if not tab.layout then return end
   -- `row_idx` is a SOURCE row (see to_source_row): edit_state keys, layout.rows
   -- and rows_source all live in that space, which dml.generate_dml reads.
+  -- A refresh that replaced `layout.rows` with a shorter result while the
+  -- prompt was open leaves no row behind; indexing it raised on submit.
+  if type(tab.layout.rows) ~= "table" or type(tab.layout.rows[row_idx]) ~= "table" then
+    notify.warn("The edited row is no longer in this result — edit discarded")
+    return
+  end
 
   local es = ensure_edit_state(tab)
   local row_key = tostring(row_idx) .. ":" .. tostring(col_idx)

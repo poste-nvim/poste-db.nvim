@@ -50,4 +50,13 @@ describe("editor apply_cell_edit original value", function()
     assert.is_false(rec.old_val)
     assert.equals("other", rec.new_val)
   end)
+
+  it("discards an edit whose row was dropped by a refresh", function()
+    -- the prompt is async: a refresh can shrink layout.rows under it, and the
+    -- old code indexed the missing row on submit
+    tab.layout.rows = {}
+    local ok = pcall(nav._test.apply_cell_edit, tab, 1, 1, "x")
+    assert.is_true(ok)
+    assert.is_nil(tab.edit_state)
+  end)
 end)
