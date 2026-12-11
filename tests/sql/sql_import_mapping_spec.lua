@@ -209,6 +209,16 @@ describe("import mapping validate_and_type", function()
     assert.equals(1, #valid)
     assert.equals(0, #bad)
   end)
+
+  it("does not raise when a null PK column carries a JSON-null extra", function()
+    -- `extra` is decoded wire data; `extra:find` on vim.NIL aborted the preview
+    local cols = col_map()
+    cols[1].table_col = { name = "id", col_type = "int", is_pk = true, extra = vim.NIL }
+    local ok, valid, bad = pcall(mapping.validate_and_type, { { "NULL", "x" } }, cols)
+    assert.is_true(ok)
+    assert.equals(0, #valid)
+    assert.equals(1, #bad)
+  end)
 end)
 
 describe("import mapping the file to the INSERT, end to end", function()

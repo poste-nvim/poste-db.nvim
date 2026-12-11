@@ -8,6 +8,13 @@ describe("import.format.parse_csv", function()
     assert.same({ { "1", "2" }, { "", "3" } }, res.rows)
   end)
 
+  it("rejects a file whose quoted field never closes", function()
+    -- the open field used to swallow every later row into one cell
+    local res, err = fmt.parse_csv('a,b\n1,"2\n3,4\n5,6')
+    assert.is_nil(res)
+    assert.matches("Unterminated quoted field in row 2", err)
+  end)
+
   it("honors quoted commas, doubled quotes and CRLF inside quotes", function()
     local res, err = fmt.parse_csv('h1,h2\n"x,y",2\n"3""4","a\r\nb"')
     assert.is_nil(err)

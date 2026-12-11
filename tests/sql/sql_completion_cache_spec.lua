@@ -74,6 +74,33 @@ describe("completion schema cache", function()
     assert.same({ "id", "value" }, cache()["prod/blog"].columns["metrics"])
   end)
 
+  it("does not cache a scalar or null payload as an authoritative empty listing", function()
+    -- `{"items": null}` decoded to the truthy vim.NIL, which ensure_tables
+    -- stored as tables={} + tables_fetched=true: the table list then stayed
+    -- empty until restart.
+    cache()["prod/blog"] = nil
+    local started = 0
+    local function run_with_stdout(line)
+      vim.fn.jobstart = function(_, opts)
+        started = started + 1
+        if opts.on_stdout then opts.on_stdout(1, { line }, "") end
+        if opts.on_exit then opts.on_exit(1, 0) end
+        return 1
+      end
+      local done = false
+      data.ensure_tables(function() done = true end)
+      assert.is_true(vim.wait(500, function() return done end))
+    end
+
+    run_with_stdout('{"items":null}')
+    assert.is_nil(cache()["prod/blog"] and cache()["prod/blog"].tables_fetched,
+      "a null listing must not be cached as fetched")
+    run_with_stdout('42')
+    assert.is_nil(cache()["prod/blog"] and cache()["prod/blog"].tables_fetched,
+      "a scalar payload must not be cached as fetched")
+    assert.equals(2, started)
+  end)
+
   it("memoizes a successful empty table listing instead of refetching", function()
     -- A database that really has no tables answered `[]`; the old
     -- `#tables > 0` guard treated that as "not fetched yet" and re-spawned

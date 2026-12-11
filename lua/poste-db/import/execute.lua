@@ -200,8 +200,9 @@ function M.execute_import(table_info, valid_rows, col_map, table_cols, callback)
           -- count: this sum is what the summary line prints as "Imported N rows",
           -- and a driver can report matched rows for a statement it then refused.
           if not verdict.classify(result) then
-            local ar = result.affected_rows
-            if type(ar) == "number" then affected = affected + ar end
+            -- A non-finite count would be silently clamped to int64 by `%d`
+            -- in the summary; the shared reader answers nil for it.
+            affected = affected + (util.affected_rows(result.affected_rows) or 0)
           end
         end
         total_imported = total_imported + affected

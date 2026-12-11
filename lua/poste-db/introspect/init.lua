@@ -100,12 +100,6 @@ end
 
 --- Show DDL for the table under the cursor in a floating window.
 function M.show_table_ddl()
-  local binary = state.find_poste_binary()
-  if not binary then
-    notify.error("Poste binary not found.")
-    return
-  end
-
   -- Check if cursor is on a -- @database <name> line → list tables
   local buf = vim.api.nvim_get_current_buf()
   local cursor = vim.api.nvim_win_get_cursor(0)
@@ -135,6 +129,16 @@ function M.show_table_ddl()
     end
     local token = M.next_float_token()
     ui.show_connection(conn_cfg, conn_name, guarded_show(token))
+    return
+  end
+
+  -- Everything past this point shells out (context detection, introspect).
+  -- The directive branches above are pure Lua, so the binary check belongs
+  -- here: a missing binary used to refuse a `-- @connection` line that the
+  -- identical `gd` handler opens.
+  local binary = state.find_poste_binary()
+  if not binary then
+    notify.error("Poste binary not found.")
     return
   end
 

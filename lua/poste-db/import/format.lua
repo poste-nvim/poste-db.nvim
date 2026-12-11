@@ -120,6 +120,12 @@ function M.parse_csv(text)
         i = i + 1
       end
     end
+    -- A quoted field still open at end-of-input consumed every later row
+    -- (the whole tail became one cell) and reported no error; rejecting the
+    -- file is the only answer that does not silently drop data.
+    if in_quoted then
+      return nil, string.format("Unterminated quoted field in row %d", #parsed_rows + 1)
+    end
     table.insert(row, table.concat(val_chars))
 
     local trimmed_first = util.trim(row[1])

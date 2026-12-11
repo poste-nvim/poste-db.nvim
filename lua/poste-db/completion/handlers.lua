@@ -156,6 +156,9 @@ local function handle_schema_table(line_before, ctx_data, dialect, rust_ctx, cal
   local tbl_prefix = typed_prefix(rust_ctx, line_before)
   data.ensure_tables_for_db(schema_name, function(fetch_ctx)
     local key = data.conn_key(fetch_ctx)
+    -- No connection context (an unbound buffer): there is no cache key, and
+    -- building one from `nil` raised instead of answering with keywords.
+    if not key then return flush_items(callback, {}) end
     local db_cache_key = key .. "/db:" .. schema_name
     local cache = data.get_cache()
     local tbls = cache[db_cache_key] and cache[db_cache_key].tables or {}

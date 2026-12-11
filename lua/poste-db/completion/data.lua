@@ -365,7 +365,14 @@ local function start_introspect_job(key, args, on_items, exit_default)
         data = util.ensure_job_data(data)
         if #data == 0 then return end
         local ok, parsed = pcall(vim.json.decode, table.concat(data, "\n"))
-        local items = (ok and parsed and parsed.items) and parsed.items or nil
+        -- `parsed` may decode to a scalar, and `"items": null` decodes to the
+        -- truthy vim.NIL: indexing either raised inside this callback (the 15s
+        -- watchdog then flushed) or cached a malformed answer as an
+        -- authoritative empty listing.
+        local items
+        if ok and type(parsed) == "table" and type(parsed.items) == "table" then
+          items = parsed.items
+        end
         on_items(items, function(value) flush_scheduled(key, value) end)
       end,
       on_exit = function(_, _code)

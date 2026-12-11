@@ -39,11 +39,13 @@ local function fetch_columns_async(node, context, callback)
       if name then
         table.insert(cols, {
           name = name,
-          col_type = item.type or "TEXT",
+          -- `item.type or "TEXT"` keeps a decoded JSON null (truthy vim.NIL),
+          -- which the preview and mapper then concatenate/index.
+          col_type = util.named(item.type) or "TEXT",
           is_pk = item.pk or false,
           nullable = item.nullable ~= false,
           default = item.default,
-          extra = item.extra or "",
+          extra = util.named(item.extra) or "",
         })
       end
     end

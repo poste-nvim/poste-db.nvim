@@ -1,7 +1,19 @@
 local dialog = require("poste-db.dialog")
 local const = require("poste-db.constants")
+local util = require("poste-db.util")
 
 local M = {}
+
+--- A column type for display: introspection may send JSON null or a stray
+--- non-string, and concatenating one raised before the preview opened.
+--- @param col_type any
+--- @return string
+local function col_type_text(col_type)
+  local named = util.named(col_type)
+  if named then return named end
+  if type(col_type) == "number" or type(col_type) == "boolean" then return tostring(col_type) end
+  return "?"
+end
 
 local function build_preview_lines(table_info, total_rows, valid_count, bad_rows,
     col_map, unmatched_import, unmatched_table, parsed_cols, parsed_rows, max_preview_cols)
@@ -90,7 +102,7 @@ local function build_preview_lines(table_info, total_rows, valid_count, bad_rows
   local max_table_w = 5
   for _, mc in ipairs(col_map) do
     local iw = vim.fn.strdisplaywidth(mc.import_name)
-    local tw = vim.fn.strdisplaywidth(mc.table_col.name .. " (" .. mc.table_col.col_type .. ")")
+    local tw = vim.fn.strdisplaywidth(mc.table_col.name .. " (" .. col_type_text(mc.table_col.col_type) .. ")")
     if iw > max_import_w then max_import_w = iw end
     if tw > max_table_w then max_table_w = tw end
   end
@@ -105,7 +117,7 @@ local function build_preview_lines(table_info, total_rows, valid_count, bad_rows
   local orange_rows = {}
   for i, mc in ipairs(col_map) do
     local tc = mc.table_col
-    local right = tc.name .. " (" .. tc.col_type .. ")"
+    local right = tc.name .. " (" .. col_type_text(tc.col_type) .. ")"
     add(fmt_row(mc.import_name, right))
     if tc and not tc.nullable and not tc.is_pk and (tc.default == nil or tc.default == vim.NIL) then
       table.insert(orange_rows, #lines)

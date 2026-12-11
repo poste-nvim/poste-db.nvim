@@ -188,7 +188,10 @@ function M.validate_and_type(import_rows, col_map)
       row_vals[mc.table_idx] = coerced
 
       if mc.table_col.is_pk and (coerced == nil or coerced == vim.NIL) then
-        if not (mc.table_col.extra and mc.table_col.extra:find("auto", 1, true)) then
+        -- `extra` is decoded wire data, not guaranteed text: a JSON null
+        -- (truthy vim.NIL) raised here and aborted the whole preview.
+        local extra = mc.table_col.extra
+        if not (type(extra) == "string" and extra:find("auto", 1, true)) then
           table.insert(row_errors, string.format("  %s: primary key column '%s' cannot be null",
             ri + 1, mc.table_col.name))
         end
