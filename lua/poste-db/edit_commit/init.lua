@@ -16,6 +16,29 @@ M.generate_insert = dml.generate_insert
 M.generate_delete = dml.generate_delete
 M.generate_dml = dml.generate_dml
 
+--- The connection/database a tab's request targets. Refresh and commit had
+--- two copies that already disagreed: only the commit path fell back to the
+--- database configured for the connection, so a refresh could re-run against
+--- the server default while the commit wrote to the configured database.
+--- @param tab table Tab state (reads layout._conn_name/_database/database)
+--- @param connection string resolved connection name
+--- @return string database
+function M.resolve_database(tab, connection)
+  local state = require("poste-db.state")
+  local database = ""
+  if tab.layout then
+    database = util.named(tab.layout._database) or util.named(tab.layout.database) or ""
+  end
+  if database == "" then
+    database = util.named(state.context.database) or ""
+  end
+  if database == "" and connection ~= "" then
+    local config = require("poste-db.connections").get_connection_config(connection)
+    database = util.named(config and config.database) or ""
+  end
+  return database
+end
+
 ---------------------------------------------------------------------------
 -- SQL Log
 ---------------------------------------------------------------------------
@@ -72,12 +95,7 @@ function M.refresh_dataset(tab)
   end
 
   local conn = (tab.layout and tab.layout._conn_name) or state.context.connection or ""
-  local db = ""
-  if tab.layout then
-    local layout_db = tab.layout._database or tab.layout.database
-    if layout_db and layout_db ~= "" then db = layout_db end
-  end
-  if db == "" then db = state.context.database or "" end
+  local db = M.resolve_database(tab, conn)
 
   local conn_url = nil
   if conn and conn ~= "" then
@@ -249,20 +267,7 @@ function M.commit_edits()
   local table_name = tab.layout and tab.layout.table_name or ""
 
   -- Resolve database: layout._database → layout.database → context → connections.toml default
-  local database = ""
-  if tab.layout then
-    local layout_db = tab.layout._database or tab.layout.database
-    if layout_db and layout_db ~= "" then database = layout_db end
-  end
-  if database == "" then
-    database = state.context.database or ""
-  end
-  if database == "" and connection ~= "" then
-    local config = require("poste-db.connections").get_connection_config(connection)
-    if config and config.database and config.database ~= "" then
-      database = config.database
-    end
-  end
+  local database = M.resolve_database(tab, connection)
   local src_file = tab.src_file or ""
 
   -- poste run needs a FILE for env.json discovery

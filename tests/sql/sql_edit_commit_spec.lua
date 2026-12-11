@@ -148,6 +148,32 @@ describe("edit_commit refresh_dataset", function()
         .. "-- an ordinary comment stays too",
       captured.sql)
   end)
+
+  it("falls back to the connection's configured database on refresh", function()
+    -- commit already did; the refresh copy stopped at state.context, so the
+    -- two paths could query different databases
+    package.loaded["poste-db.state"] = vim.tbl_extend("force", {}, state_stub, {
+      context = { connection = nil, database = nil },
+    })
+    package.loaded["poste-db.connections"] = {
+      resolve_connection_url = function(name) return "mysql://" .. name, nil end,
+      get_connection_config = function() return { database = "app" } end,
+    }
+    captured.opts = nil
+    local opts_seen
+    package.loaded["poste-db.exec_run"] = {
+      run_async = function(_, opts, callbacks)
+        opts_seen = opts
+        callbacks.on_response({ status = "ok", body = vim.json.encode(FRESH_BODY) })
+        return 7
+      end,
+    }
+    require("poste-db.edit_commit").refresh_dataset({
+      original_sql = "SELECT * FROM tb;",
+      layout = { _conn_name = "dev" },
+    })
+    assert.equals("app", opts_seen.database)
+  end)
 end)
 describe("edit_commit commit_edits", function()
   before_each(function()
