@@ -237,9 +237,9 @@ end
 --- to warn (see `regex_scan`) — a confirm gate must over-flag, never under.
 --- @param sql string
 --- @param backslash_escapes boolean|nil  default true (the historical reading)
---- @return string
 --- @param dash_comments boolean|nil default true; MySQL with a non-empty
 ---   `sql_mode` needs whitespace after `--` (NN is arithmetic there)
+--- @return string
 local QUOTE_STATE = { ["'"] = "squote", ['"'] = "dquote", ["`"] = "bquote" }
 local CLOSING_QUOTE = { squote = "'", dquote = '"', bquote = "`" }
 -- `$` starts a tag only when the closing `$` follows at once (`$$`) or a run of
