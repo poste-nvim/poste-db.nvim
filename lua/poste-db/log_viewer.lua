@@ -839,36 +839,21 @@ function M.request_clear(opts)
     "  [y] Clear  [n] Cancel",
   }
 
-  -- One settle path, like show_paste_confirm: y clears, and n / q / <Esc> /
-  -- WinLeave all count as cancel, so a bare close cannot be read as consent.
-  local answered = false
-  local dlg
-  local function answer(is_cancel)
-    if answered then return end
-    answered = true
-    dlg:close() -- re-enters via on_close; the answered flag absorbs it
-    if is_cancel then
-      notify.info("SQL log left untouched")
-      if opts.on_cancel then opts.on_cancel() end
-      return
-    end
-    M.clear_logs()
-    if opts.on_confirm then opts.on_confirm() end
-  end
-
-  dlg = dialog.open({
+  local dlg = dialog.confirm({
     title = "Clear SQL log",
     width = math.max(60, 8 + vim.fn.strdisplaywidth(path)),
     height = #lines + 2,
     border = "rounded",
     backdrop = true,
-    on_close = function() answer(true) end,
+    on_confirm = function()
+      M.clear_logs()
+      if opts.on_confirm then opts.on_confirm() end
+    end,
+    on_cancel = function()
+      notify.info("SQL log left untouched")
+      if opts.on_cancel then opts.on_cancel() end
+    end,
   })
-
-  local km = { buffer = dlg.buf, noremap = true, silent = true, nowait = true }
-  vim.keymap.set("n", "y", function() answer(false) end, km)
-  vim.keymap.set("n", "n", function() answer(true) end, km)
-
   dlg:update(lines)
   return true
 end

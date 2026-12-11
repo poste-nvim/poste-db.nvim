@@ -138,6 +138,41 @@ function M.open(opts)
   return setmetatable(self, { __index = M })
 end
 
+--- Open a dialog whose `y` confirms and whose `n`/`q`/`<Esc>`/WinLeave
+--- cancels. Exactly one outcome fires, even when `close()` re-enters through
+--- `on_close`.
+---@param opts table Same as `M.open`, plus:
+---  - on_confirm: function called once after the dialog closes on `y`
+---  - on_cancel: function called once after the dialog closes any other way
+---@return table Dialog handle
+function M.confirm(opts)
+  opts = opts or {}
+  local settled = false
+  local dlg
+  local function settle(confirmed)
+    if settled then return end
+    settled = true
+    dlg:close()
+    if confirmed then
+      if opts.on_confirm then opts.on_confirm() end
+    elseif opts.on_cancel then
+      opts.on_cancel()
+    end
+  end
+
+  local open_opts = vim.tbl_extend("force", {}, opts, {
+    on_close = function() settle(false) end,
+    on_confirm = nil,
+    on_cancel = nil,
+  })
+  dlg = M.open(open_opts)
+  vim.keymap.set("n", "y", function() settle(true) end,
+    { buffer = dlg.buf, noremap = true, silent = true, nowait = true })
+  vim.keymap.set("n", "n", function() settle(false) end,
+    { buffer = dlg.buf, noremap = true, silent = true, nowait = true })
+  return dlg
+end
+
 --- Update dialog content.
 ---@param lines string[] Content lines (without border characters)
 ---@param highlights? table[] Optional highlight specs:
