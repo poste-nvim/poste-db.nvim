@@ -49,16 +49,25 @@ local function digits_are_exact(s)
   return significant_digits(s) <= MAX_EXACT_DIGITS
 end
 
-function M.coerce_value(str, col_type)
+--- Coerce one import cell. `source` is "json" for JSON input, whose string
+--- values are literal data — `""`, `"NULL"` and surrounding spaces must survive.
+--- CSV/TSV cells keep sentinel semantics because their producers spell NULL as
+--- text and use empty cells for "column omitted".
+--- @param str any
+--- @param col_type any
+--- @param source string|nil "json" for JSON input
+function M.coerce_value(str, col_type, source)
   if str == nil or str == vim.NIL then return vim.NIL end
-  local s = util.trim(tostring(str))
+  local text = tostring(str)
+  local s = util.trim(text)
+  local is_json = source == "json"
 
-  if s == "" then return nil end
+  if s == "" then return is_json and "" or nil end
 
   -- NULL/true/false literals match case-insensitively: CSV exports write
   -- NULL (databases), null (JSON tools), True/False (Python csv).
   local lower = s:lower()
-  if lower == "null" or lower == "(null)" then return vim.NIL end
+  if not is_json and (lower == "null" or lower == "(null)") then return vim.NIL end
 
   -- ClickHouse spells a column's type through a modifier (`Nullable(Int32)`),
   -- which says nothing about what the column holds, and the checks below read
@@ -95,7 +104,7 @@ function M.coerce_value(str, col_type)
     return num
   end
 
-  return s
+  return is_json and text or s
 end
 
 function M.build_column_map(parsed_cols, table_cols)
@@ -172,7 +181,7 @@ end
 --- absent and the database decides — so this needs nothing beyond `col_map`,
 --- whose `table_col` entries carry the type and key information. Previewing the
 --- unmatched columns is the caller's concern.
-function M.validate_and_type(import_rows, col_map)
+function M.validate_and_type(import_rows, col_map, source)
   local valid = {}
   local bad = {}
 
@@ -184,7 +193,7 @@ function M.validate_and_type(import_rows, col_map)
 
     for _, mc in ipairs(col_map) do
       local raw_val = import_row[mc.import_idx]
-      local coerced = M.coerce_value(raw_val, mc.table_col.col_type)
+      local coerced = M.coerce_value(raw_val, mc.table_col.col_type, source)
       row_vals[mc.table_idx] = coerced
 
       if mc.table_col.is_pk and (coerced == nil or coerced == vim.NIL) then

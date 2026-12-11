@@ -224,7 +224,7 @@ function M.parse_json(text)
     table.insert(rows, row)
   end
 
-  return { columns = keys, rows = rows }
+  return { columns = keys, rows = rows, source = "json" }
 end
 
 function M.detect_format(content, filepath)
@@ -235,7 +235,9 @@ function M.detect_format(content, filepath)
     if ext == "json" then return "json" end
   end
 
-  local trimmed = util.trim(content)
+  -- The BOM is not `%s`: a BOM-prefixed JSON clipboard/file missed the `[`/`{`
+  -- sniff and fell through to the delimiter scanner, becoming a bogus CSV.
+  local trimmed = util.trim(strip_bom(content))
   if trimmed:sub(1, 1) == "[" or trimmed:sub(1, 1) == "{" then
     local ok, _ = pcall(vim.json.decode, trimmed)
     if ok then return "json" end

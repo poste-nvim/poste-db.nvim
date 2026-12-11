@@ -8,6 +8,21 @@ describe("import mapping coerce_value", function()
     assert.is_nil(mapping.coerce_value("   ", "text"), "whitespace-only is empty")
   end)
 
+  it("preserves JSON string values that look like CSV sentinels", function()
+    -- JSON strings are data: `""`, "NULL" and surrounding spaces are literal
+    -- text, unlike the CSV spellings of null/omitted.
+    assert.equals("", mapping.coerce_value("", "text", "json"))
+    assert.equals("", mapping.coerce_value("   ", "text", "json"))
+    assert.equals("NULL", mapping.coerce_value("NULL", "text", "json"))
+    assert.equals("null", mapping.coerce_value("null", "text", "json"))
+    assert.equals("  padded  ", mapping.coerce_value("  padded  ", "text", "json"))
+  end)
+
+  it("keeps the CSV sentinel behavior for text cells", function()
+    assert.is_nil(mapping.coerce_value("", "text"))
+    assert.equals(vim.NIL, mapping.coerce_value("NULL", "text"))
+  end)
+
   it("maps NULL spellings to vim.NIL", function()
     assert.equals(vim.NIL, mapping.coerce_value("NULL", "int"))
     assert.equals(vim.NIL, mapping.coerce_value("(NULL)", "text"))

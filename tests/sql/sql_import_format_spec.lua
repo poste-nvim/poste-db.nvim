@@ -166,6 +166,13 @@ describe("import.format.detect_format", function()
     assert.not_equals("json", fmt.detect_format("[not json,", nil))
   end)
 
+  it("sniffs BOM-prefixed JSON without a .json extension", function()
+    -- The BOM is not whitespace, so the `[`/`{` test used to miss and the
+    -- content fell through to the comma scanner as a one-column CSV.
+    assert.equals("json", fmt.detect_format("\239\187\191[{\"a\":1}]", nil))
+    assert.equals("json", fmt.detect_format("\239\187\191{\"a\":1}", nil))
+  end)
+
   it("sniffs tsv only when tabs strictly beat commas", function()
     assert.equals("tsv", fmt.detect_format("a\tb\n1\t2", nil))
     assert.equals("csv", fmt.detect_format("a\tb,c\n1\t2,3", nil))
