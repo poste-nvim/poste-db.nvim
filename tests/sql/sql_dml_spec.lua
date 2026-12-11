@@ -7,6 +7,12 @@ describe("dml generation", function()
     { name = "active" },
   }
 
+  it("treats a JSON-null schema as no schema", function()
+    -- `vim.NIL` is truthy; the old `schema == \"\"` test emitted `.\"posts\"`
+    local sql = dml.generate_insert(vim.NIL, "posts", { { name = "id" } }, { 1 }, "postgres")
+    assert.equals('INSERT INTO "posts" ("id") VALUES (1);', sql)
+  end)
+
   it("generates update statements with pk where clauses", function()
     local sql = dml.generate_update("blog", "posts", columns, {
       { col = 2, old_val = "old", new_val = "new" },

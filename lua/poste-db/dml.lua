@@ -4,9 +4,14 @@ local types = require("poste-db.types")
 local const = require("poste-db.constants")
 local util = require("poste-db.util")
 
+--- The `schema.` prefix for a generated statement. Same "a name that names
+--- nothing" rule as `ident.quote_qualified`: an empty string and a decoded
+--- JSON null (truthy vim.NIL) both mean "no schema"; the old `schema == ""`
+--- test joined the null in as `."t"`.
 local function quote_schema(schema, dialect)
-  if not schema or schema == "" then return "" end
-  return ident.quote(schema, dialect) .. "."
+  local s = util.named(schema)
+  if not s then return "" end
+  return ident.quote(s, dialect) .. "."
 end
 
 --- A numeric-looking cell can be a number (`2084515900853196878`) or text
