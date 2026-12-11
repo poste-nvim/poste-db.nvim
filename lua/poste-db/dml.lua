@@ -43,6 +43,15 @@ local function quote_val(val, dialect, allow_expr, col_type)
     local expr = val:match("^__expr:(.*)$")
     if expr then return expr end
   end
+  -- A JSON-family column takes JSON text, so a scalar edit (`42`, `true`) must
+  -- become `'42'` / `'true'`, not the bare SQL literal / native boolean that a
+  -- number/boolean would otherwise produce. Tables already encode below.
+  if types.unwrap_modifier(ct_lower) == "json" or types.unwrap_modifier(ct_lower) == "jsonb" then
+    if type(val) ~= "table" then
+      local encoded = util.json_encode_safe(val)
+      if encoded then return ident.quote_literal(encoded, dialect) end
+    end
+  end
   if type(val) == "boolean" then
     return val and "TRUE" or "FALSE"
   end

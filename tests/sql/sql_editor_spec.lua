@@ -182,6 +182,16 @@ describe("parse_value", function()
         { { col = 1, new_val = new_val } }, { "x", 7 }, "postgres")
       assert.equals([[UPDATE "t" SET "code" = '42' WHERE "id" = 7;]], sql)
     end)
+
+    it("encodes JSON-family scalar edits as JSON text", function()
+      local cols = { { name = "payload", ctype = "jsonb" },
+                     { name = "id", ctype = "integer", primary_key = true } }
+      for _, case in ipairs({ { 42, "'42'" }, { true, "'true'" } }) do
+        local sql = dml.generate_update(nil, "t", cols,
+          { { col = 1, new_val = case[1] } }, { "x", 7 }, "postgres")
+        assert.equals([[UPDATE "t" SET "payload" = ]] .. case[2] .. [[ WHERE "id" = 7;]], sql)
+      end
+    end)
   end)
 end)
 
@@ -397,10 +407,11 @@ describe("validate_value", function()
       assert.is_true(ok)
     end)
 
-    it("rejects number for json", function()
-      local ok, err = editor.validate_value(42, col("json"))
-      assert.is_false(ok)
-      assert.is_not_nil(err)
+    it("accepts JSON scalars for json", function()
+      -- `parse_value` returns numbers/booleans; they are valid JSON values, and
+      -- the DML layer encodes them as JSON text before quoting.
+      assert.is_true(editor.validate_value(42, col("json")))
+      assert.is_true(editor.validate_value(true, col("jsonb")))
     end)
   end)
 

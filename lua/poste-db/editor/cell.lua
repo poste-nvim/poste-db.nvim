@@ -190,6 +190,12 @@ function M.validate_value(value, col_meta)
   -- a non-digit string an invalid value for a column introspection never typed.
   if ctype == "" then return true end
 
+  -- A JSON-family column stores any JSON value, including the scalars
+  -- `parse_value` produces for `42`, `true` and `false`. The DML layer encodes
+  -- every JSON-family value as JSON text, so bare literals cannot reach the
+  -- server as a column name or a native boolean.
+  if is_type(ctype, "json") then return true end
+
   if value == true or value == false then
     if not is_type(ctype, "boolean") then
       return false, "Cannot assign boolean to " .. (col_meta.ctype or "unknown") .. " column"
@@ -198,10 +204,7 @@ function M.validate_value(value, col_meta)
   end
 
   if type(value) == "table" then
-    if not is_type(ctype, "json") then
-      return false, "Cannot assign object to " .. (col_meta.ctype or "unknown") .. " column"
-    end
-    return true
+    return false, "Cannot assign object to " .. (col_meta.ctype or "unknown") .. " column"
   end
 
   if type(value) == "number" then
