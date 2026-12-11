@@ -192,6 +192,10 @@ local function format_datetime_local(s)
     return os.date("%Y-%m-%d %H:%M:%S", utc_epoch)
   end)
   if not ok or not result then return s end
+  -- A valid timestamp near the end of the representable range can cross into
+  -- year 10000 after the offset conversion. Keep the original spelling rather
+  -- than render a five-digit year the column never contained.
+  if not result:match("^%d%d%d%d%-") then return s end
   return result .. (fraction or "")
 end
 
@@ -284,7 +288,9 @@ local function cell_to_string(val, col)
     return (expr:gsub("\r\n", "⏎"):gsub("\n", "⏎"):gsub("\r", "⏎"))
   end
   if val == vim.NIL or val == nil then
-    if col and col.default then
+    -- A JSON-null default decodes to the truthy vim.NIL; only a real default
+    -- (including `false`) means "omitted, server-filled".
+    if col and col.default ~= nil and col.default ~= vim.NIL then
       return "<default>"
     end
     return "<null>"

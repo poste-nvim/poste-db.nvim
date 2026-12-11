@@ -94,6 +94,11 @@ describe("format format_datetime_local", function()
     local epoch_utc = os.time(fields) + utc_offset()
     assert.equals(os.date("%Y-%m-%d %H:%M:%S", epoch_utc), dt("2024-02-29T00:00:00Z"))
   end)
+
+  it("never renders a converted timestamp with a five-digit year", function()
+    local out = dt("9999-12-31T23:59:59-14:00")
+    assert.equals("9999-12-31T23:59:59-14:00", out)
+  end)
 end)
 
 describe("format translated-SQL footnote", function()
@@ -793,6 +798,24 @@ describe("format_dataset on explicitly-null envelope fields", function()
     }) })
     assert.is_true(ok)
     assert.truthy(table.concat(lines, "\n"):find("a", 1, true))
+  end)
+end)
+
+describe("format_dataset column defaults", function()
+  it("renders a NULL cell as <null> when the default is JSON null", function()
+    local body = vim.json.encode({
+      type = "resultset",
+      results = { {
+        columns = { { name = "id", type = "INT", default = vim.NIL } },
+        rows = { { vim.NIL } },
+        row_count = 1,
+      } },
+    })
+    local lines = require("poste-db.format").format_dataset({ body = body })
+    assert.truthy(vim.tbl_contains(lines, function(l) return l:find("<null>", 1, true) ~= nil end,
+      { predicate = true }))
+    assert.falsy(vim.tbl_contains(lines, function(l) return l:find("<default>", 1, true) ~= nil end,
+      { predicate = true }))
   end)
 end)
 
