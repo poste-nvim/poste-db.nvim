@@ -77,6 +77,16 @@ describe("dml_guard regex_scan", function()
     assert.equals(1, #guard.regex_scan("UPDATE users SET name = 'x' -- WHERE id = 1"))
   end)
 
+  it("does not treat MySQL's `--2` as a comment that hides a DELETE", function()
+    -- MySQL (non-empty sql_mode) needs whitespace after `--`; reading `1--2`
+    -- as a comment blanked the rest of the line, including the DELETE
+    local hits = guard.regex_scan("SELECT 1--2; DELETE FROM users")
+    assert.equals(1, #hits)
+    assert.equals("delete", hits[1].kind)
+    -- the standard reading still sees the real comment
+    assert.equals(0, #guard.regex_scan("SELECT 1 -- 2; DELETE FROM users WHERE id = 1"))
+  end)
+
   it("ignores subquery WHERE as the statement filter", function()
     assert.equals(1, #guard.regex_scan("UPDATE t SET x=(SELECT y FROM z WHERE a=1)"))
     assert.equals(0, #guard.regex_scan("DELETE FROM a WHERE b IN (SELECT c FROM d)"))
@@ -224,9 +234,10 @@ describe("dml_guard strip_non_code", function()
 end)
 
 describe("dml_guard split_readings", function()
-  it("returns one chunk list per escape reading", function()
+  it("returns one chunk list per escape/comment reading, all agreeing on plain SQL", function()
     local readings = guard.split_readings("SELECT 1; SELECT 2")
-    assert.equals(2, #readings)
+    -- two quote readings × two dash-comment readings
+    assert.equals(4, #readings)
     for _, chunks in ipairs(readings) do
       local nonempty = {}
       for _, chunk in ipairs(chunks) do

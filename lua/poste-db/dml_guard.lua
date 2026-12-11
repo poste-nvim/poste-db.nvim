@@ -215,14 +215,17 @@ end
 --- @param sql string
 --- @param backslash_escapes boolean|nil  default true (the historical reading)
 --- @return string
+--- @param dash_comments boolean|nil default true; MySQL with a non-empty
+---   `sql_mode` needs whitespace after `--` (NN is arithmetic there)
 local QUOTE_STATE = { ["'"] = "squote", ['"'] = "dquote", ["`"] = "bquote" }
 local CLOSING_QUOTE = { squote = "'", dquote = '"', bquote = "`" }
 -- `$` starts a tag only when the closing `$` follows at once (`$$`) or a run of
 -- identifier chars (`$body$`); `$1` is a placeholder, not a tag.
 local DOLLAR_TAG = "^%$[%w_]*%$"
 
-function M.strip_non_code(sql, backslash_escapes)
+function M.strip_non_code(sql, backslash_escapes, dash_comments)
   if backslash_escapes == nil then backslash_escapes = true end
+  if dash_comments == nil then dash_comments = true end
   local out = {}
   local i, n = 1, #sql
   local state = "code"
@@ -232,7 +235,12 @@ function M.strip_non_code(sql, backslash_escapes)
     if state == "code" then
       local nx = sql:sub(i + 1, i + 1)
       local tag = (c == "$") and sql:match(DOLLAR_TAG, i) or nil
-      if c == "-" and nx == "-" then
+      -- MySQL (with a non-empty sql_mode) starts a comment only at `--`
+      -- followed by whitespace/control; `1--2` is arithmetic there. Reading
+      -- it as a comment blanked the rest of the line, which hid a following
+      -- `DELETE FROM users` from the confirm gate.
+      if c == "-" and nx == "-"
+          and (dash_comments or sql:sub(i + 2, i + 2):match("^%s*$") ~= nil) then
         state, i = "line", i + 2
       elseif c == "/" and nx == "*" then
         state, i = "block", i + 2
@@ -309,25 +317,31 @@ local function dml_verb(shell)
   return nil
 end
 
---- Split SQL into statement chunks under BOTH quote-escape readings.
+--- Split SQL into statement chunks under BOTH quote-escape AND dash-comment
+--- readings.
 --- `strip_non_code` blanks literals/comments, so separators inside them are
 --- gone. `gmatch("[^;]*")` yields an empty match after every separator (and
 --- a final one at end-of-input) — callers skip empty chunks, exactly as the
 --- three copies of this loop did before it moved here. The readings disagree
 --- about where a literal ends, so each yields its own chunk list: a write
 --- parked inside one reading's phantom literal is a real chunk in the
---- other's. Gates that must over-flag (regex_scan, the AI read-only check)
---- scan every reading; a gate that knows its dialect (explain) picks one.
+--- other's. The `-- comment` reading differs the same way: standard SQL
+--- starts a comment after any `--`, MySQL needs whitespace, so `1--2; DELETE
+--- FROM t` is one comment in one reading and two statements in the other.
+--- Gates that must over-flag (regex_scan, the AI read-only check) scan every
+--- reading; a gate that knows its dialect (explain) picks one.
 --- @param sql string
 --- @return string[][] one chunk list per reading, in scan order
 local function split_readings(sql)
   local readings = {}
-  for _, backslash in ipairs({ false, true }) do
-    local chunks = {}
-    for chunk in (M.strip_non_code(sql, backslash) .. ";"):gmatch("[^;]*") do
-      chunks[#chunks + 1] = chunk
+  for _, dash in ipairs({ true, false }) do
+    for _, backslash in ipairs({ false, true }) do
+      local chunks = {}
+      for chunk in (M.strip_non_code(sql, backslash, dash) .. ";"):gmatch("[^;]*") do
+        chunks[#chunks + 1] = chunk
+      end
+      readings[#readings + 1] = chunks
     end
-    readings[#readings + 1] = chunks
   end
   return readings
 end
