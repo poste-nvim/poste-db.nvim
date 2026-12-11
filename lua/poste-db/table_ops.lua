@@ -228,6 +228,10 @@ function M.register_keymaps(browser_buf, get_table_context)
   local function op_key(action, legacy, default)
     if sec[legacy] ~= nil then
       if sec[legacy] == false then return nil end
+      -- Same rule as config.get_keymap: a non-string (a typo the legacy name
+      -- happened to allow) would reach vim.keymap.set and abort the rest of
+      -- the registration.
+      if type(sec[legacy]) ~= "string" then return default end
       return sec[legacy]
     end
     return config.get_keymap("sql_table_ops", action, default)

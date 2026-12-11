@@ -207,6 +207,18 @@ describe("poste-db table_ops keymap names", function()
     assert.is_true(bound.mr)
   end)
 
+  it("a non-string legacy value falls back to the default, like get_keymap", function()
+    local bound = {}
+    local orig_set = vim.keymap.set
+    vim.keymap.set = function(mode, lhs) bound[lhs] = true end
+    with_table_ops({ select_all = 42 }, function()
+      ops.register_keymaps(vim.api.nvim_create_buf(false, true), function() return nil end)
+    end)
+    vim.keymap.set = orig_set
+    assert.is_true(bound.ma, "a bad legacy value must not abort the rest of the install")
+    assert.is_nil(bound[42])
+  end)
+
   it("help describes what the keys actually do", function()
     local desc = require("poste-db.help")._test.descriptions.sql_table_ops
     -- the old copy claimed select_all ran a SELECT; the four keys prompt for
