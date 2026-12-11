@@ -9,6 +9,7 @@ local core_util = require("poste-db.util")
 local compat = require("poste-db.compat")
 local notify = require("poste-db.db_browser.notify")
 local const = require("poste-db.constants")
+local job = require("poste-db.introspect.job")
 
 local HEADER_LINES = icons.HEADER_LINES
 local M = {}
@@ -156,13 +157,10 @@ function M.show_ddl(node, context)
       end)
     end,
     on_stderr = function(data)
-      if not data then return end
       -- Keep what the process said: `on_exit` reports the failure, and the
       -- stderr text is the only reason a user gets without re-running the
       -- command by hand. (async.lua's introspect does the same.)
-      for _, l in ipairs(data) do
-        if l ~= "" then stderr_buf[#stderr_buf + 1] = l end
-      end
+      job.append_stderr(stderr_buf, data)
     end,
     on_exit = function(code)
       if code ~= 0 then

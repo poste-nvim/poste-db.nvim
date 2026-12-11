@@ -4,6 +4,7 @@ local sql_conn = require("poste-db.db_browser.sql_conn")
 local catalog = require("poste-db.db_browser.catalog")
 local notify = require("poste-db.db_browser.notify")
 local ident = require("poste-db.ident")
+local introspect_job = require("poste-db.introspect.job")
 
 local M = {}
 
@@ -105,10 +106,7 @@ local function introspect_ddl(conn_name, db_name, table_name, on_result, on_erro
       end)
     end,
     on_stderr = function(_, data)
-      if not data then return end
-      for _, l in ipairs(data) do
-        if l ~= "" then table.insert(stderr_buf, l) end
-      end
+      introspect_job.append_stderr(stderr_buf, data)
     end,
     on_exit = function(_, code)
       if code ~= 0 and on_error then

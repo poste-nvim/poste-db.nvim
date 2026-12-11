@@ -6,6 +6,7 @@ local util = require("poste-db.db_browser.util")
 local core_util = require("poste-db.util")
 local notify = require("poste-db.db_browser.notify")
 local ops_sql = require("poste-db.db_browser.ops_sql")
+local job = require("poste-db.introspect.job")
 
 local HEADER_LINES = icons.HEADER_LINES
 
@@ -584,9 +585,7 @@ function M.show_table_info(buf_line, context)
       if not data or #data == 0 then return end
       -- Surfaced live, and kept for the journal line below: an exit code on its
       -- own tells a user reviewing `<leader>l` nothing they can act on.
-      for _, l in ipairs(data) do
-        if l ~= "" then stderr_buf[#stderr_buf + 1] = l end
-      end
+      job.append_stderr(stderr_buf, data)
       vim.schedule(function()
         notify.warn("Table info: " .. table.concat(data, "\n"))
       end)

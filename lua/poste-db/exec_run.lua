@@ -20,6 +20,7 @@ local util = require("poste-db.util")
 local verdict = require("poste-db.verdict")
 local envelope = require("poste-db.sql_runner.envelope")
 local const = require("poste-db.constants")
+local job = require("poste-db.introspect.job")
 
 --- Ceiling for the synchronous `run_sql` path (`vim.system`'s own timeout;
 --- the process is killed with 124, GNU-timeout style). The failure message
@@ -430,10 +431,7 @@ local function run_async(sql, opts, callbacks)
       end)
     end,
     on_stderr = function(data)
-      if not data then return end
-      for _, l in ipairs(data) do
-        if l ~= "" then table.insert(stderr_buf, l) end
-      end
+      job.append_stderr(stderr_buf, data)
     end,
     on_exit = function(code)
       vim.schedule(function()

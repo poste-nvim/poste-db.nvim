@@ -6,6 +6,7 @@ local log = require("poste-db.log")
 local sql_log = require("poste-db.sql_log")
 local const = require("poste-db.constants")
 local util = require("poste-db.util")
+local job = require("poste-db.introspect.job")
 
 local M = {}
 
@@ -151,10 +152,7 @@ function M.run_introspect(conn_name, introspect_type, schema, table_name, databa
       end
     end,
     on_stderr = function(data)
-      if not data then return end
-      for _, l in ipairs(data) do
-        if l ~= "" then table.insert(stderr_buf, l) end
-      end
+      job.append_stderr(stderr_buf, data)
     end,
     on_exit = function(code)
       if code ~= 0 then
