@@ -2,6 +2,7 @@
 local D = require("poste-db.dataset")
 local sql_state = require("poste-db.state")
 local nav_state = require("poste-db.buffer.nav_state")
+local cursor = require("poste-db.buffer.cursor")
 
 local sql_highlights = require("poste-db.highlights")
 local sql_format = require("poste-db.format")
@@ -250,7 +251,7 @@ jump_to_search_match = function(idx)
   if paginated then vis_row = match.row - (tab.page - 1) * tab.page_size end
   sql_state.cell.row = vis_row
   sql_state.cell.col = match.col
-  local line = require("poste-db.buffer.nav").position_cursor(vis_row, match.col)
+  local line = cursor.position_cursor(vis_row, match.col)
   local cs = tab.buffer_col_starts and tab.buffer_col_starts[(tab.meta.data_start_line or 1) + vis_row - 1]
   sql_highlights.highlight_cell(D.dataset_buffer, vis_row, match.col, tab.meta, line, cs)
   require("poste-db.buffer.header").update()
@@ -498,7 +499,7 @@ function M.find_column()
     if not idx then return end
     sql_state.cell.col = idx
     local row = sql_state.cell.row
-    local line = require("poste-db.buffer.nav").position_cursor(row, idx)
+    local line = cursor.position_cursor(row, idx)
     local cs = tab.buffer_col_starts and tab.buffer_col_starts[(tab.meta.data_start_line or 1) + row - 1]
     sql_highlights.highlight_cell(D.dataset_buffer, row, idx, tab.meta, line, cs)
     require("poste-db.buffer.header").update()
