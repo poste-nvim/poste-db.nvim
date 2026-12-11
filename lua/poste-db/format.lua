@@ -255,6 +255,23 @@ function M.encode_cell_table(val)
   return s
 end
 
+--- The text of a non-NULL cell for the paths that compare or copy what the
+--- user sees (search, filter equality, cell/column yank, the winbar's filter
+--- value). Three hand-rolled copies had drifted from the renderer: a table is
+--- the compact JSON the cell shows, a number goes through the renderer's own
+--- formatting so `123456789012345` matches the visible digits.
+--- @param val any
+--- @return string
+function M.cell_text_of(val)
+  if type(val) == "table" then
+    return M.encode_cell_table(val)
+  end
+  if type(val) == "number" then
+    return M.format_number(val)
+  end
+  return tostring(val)
+end
+
 --- Convert a cell value to display string.
 --- Newlines are replaced with ⏎ to keep table layout intact.
 --- Timestamps are converted to local timezone.

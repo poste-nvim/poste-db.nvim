@@ -97,12 +97,7 @@ end
 --- The text a non-NULL cell value renders/copies as — ONE reading for every
 --- yank path (they used to be hand-rolled twice with drifting semantics).
 local function scalar_text_of(val)
-  if type(val) == "table" then
-    return sql_format.encode_cell_table(val)
-  elseif type(val) == "number" then
-    return sql_format.format_number(val)
-  end
-  return tostring(val)
+  return sql_format.cell_text_of(val)
 end
 
 function M.clipboard_text(val)

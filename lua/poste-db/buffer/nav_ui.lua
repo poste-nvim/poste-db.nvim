@@ -149,17 +149,10 @@ function M.build_status_left(meta, tab)
   local filter_col_name = tab and util.named(tab.filter_col_name) or nil
   if tab and tab.filter_active and filter_col_name then
     local fv = tab.filter_val
-    -- Same reading as search.lua's search_text_of: a decoded JSONB value is a
-    -- table, and tostring rendered "table: 0x…" into the winbar.
-    local fvs
-    if fv == nil or fv == vim.NIL then
-      fvs = "NULL"
-    elseif type(fv) == "table" then
-      local ok, encoded = pcall(vim.json.encode, fv)
-      fvs = ok and encoded or vim.inspect(fv)
-    else
-      fvs = tostring(fv)
-    end
+    -- Same reading as the cell renderer and search: a decoded JSONB value is
+    -- a table, and tostring rendered "table: 0x…" into the winbar.
+    local fvs = (fv == nil or fv == vim.NIL) and "NULL"
+      or require("poste-db.format").cell_text_of(fv)
     -- Column names and filter values come from the data, so a `%` in them must
     -- not reach the statusline as a format item.
     left = left .. string.format("  %sfilter: %s=%s%s",

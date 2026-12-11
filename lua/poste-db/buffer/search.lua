@@ -56,11 +56,7 @@ local jump_to_search_match
 --- the cell itself displayed exactly that text.
 local function search_text_of(val)
   if val == nil or val == vim.NIL then return "" end
-  if type(val) == "table" then
-    return sql_format.encode_cell_table(val)
-  end
-  if type(val) == "number" then return sql_format.format_number(val) end
-  return tostring(val)
+  return sql_format.cell_text_of(val)
 end
 
 --- Canonical comparison key for FILTER equality. `==` on two separately
