@@ -197,6 +197,7 @@ describe("sql_runner run_sql_request", function()
     package.loaded["poste-db.executor"] = { execute = function() end }
 
     runner.ensure_sql_keymaps(buf)
+    require("poste-db.buffer_setup").setup_buffer_keymaps(buf)
     vim.api.nvim_set_current_buf(buf)
     vim.cmd("normal! ggVG")
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<CR>", true, false, true), "x", false)
@@ -351,6 +352,7 @@ describe("sql_runner run_sql_request", function()
       notified = { msg = msg, level = level }
     end
     runner.ensure_sql_keymaps(buf)
+    require("poste-db.buffer_setup").setup_buffer_keymaps(buf)
     vim.cmd("normal! ggVG")
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<CR>", true, false, true), "x", false)
 

@@ -33,7 +33,9 @@ local CURSOR_MOVED_DEBOUNCE_MS = 100
 
 
 
---- Install keymaps for this SQL buffer (one-time setup).
+--- Install this buffer's SQL keymaps and CursorMoved handling (one-time).
+--- Source-buffer setup belongs to buffer_setup; this stays the runner's
+--- execution-key entry point for callers/tests.
 function M.ensure_sql_keymaps(buf)
   if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   if vim.b[buf].poste_db_keymaps_installed then return end
@@ -41,16 +43,8 @@ function M.ensure_sql_keymaps(buf)
 
   local keymap_opts = { buffer = buf, noremap = true, silent = true }
 
-  -- Normal mode: execute statement at cursor
-  local k = config.get_keymap("sql_source", "run", "<CR>")
-  if k then
-    vim.keymap.set("n", k, function()
-      M.run_sql_request()
-    end, keymap_opts)
-  end
-
   -- K: show DDL for table under cursor
-  k = config.get_keymap("sql_source", "show_ddl", "K")
+  local k = config.get_keymap("sql_source", "show_ddl", "K")
   if k then
     vim.keymap.set("n", k, function()
       sql_introspect.show_table_ddl()
@@ -62,21 +56,6 @@ function M.ensure_sql_keymaps(buf)
   if k then
     vim.keymap.set("n", k, function()
       require("poste-db.explain").explain()
-    end, keymap_opts)
-  end
-
-  -- Visual mode: execute selected statements (uses same key as normal run)
-  k = config.get_keymap("sql_source", "run", "<CR>")
-  if k then
-    vim.keymap.set("x", k, function()
-      _vis_start = vim.fn.line("v")
-      _vis_end = vim.fn.line(".")
-      _vis_active = true
-      vim.api.nvim_feedkeys(
-        vim.api.nvim_replace_termcodes("<Esc>", true, false, true),
-        "n", false
-      )
-      M.run_sql_request()
     end, keymap_opts)
   end
 
@@ -149,6 +128,19 @@ end
 --------------------------------------------------------------------------------
 -- Main entry point
 --------------------------------------------------------------------------------
+
+--- Run the visual selection as SQL. Owns the selection state the normal
+--- `run_sql_request` reads; `buffer_setup` only binds the key.
+function M.run_visual_request()
+  _vis_start = vim.fn.line("v")
+  _vis_end = vim.fn.line(".")
+  _vis_active = true
+  vim.api.nvim_feedkeys(
+    vim.api.nvim_replace_termcodes("<Esc>", true, false, true),
+    "n", false
+  )
+  M.run_sql_request()
+end
 
 function M.run_sql_request()
   local src_buf = vim.api.nvim_get_current_buf()

@@ -11,22 +11,25 @@ local function get_nav(buf)
   return nil
 end
 
-local function get_run_request(buf)
+local function get_runner()
   local ok, mod = pcall(require, "poste-db.init")
-  if ok and mod.run_sql_request then return mod.run_sql_request end
+  if ok and mod.run_sql_request then
+    return require("poste-db.sql_runner")
+  end
   return nil
 end
 
 function M.setup_buffer_keymaps(buf)
   local keymap_opts = { buffer = buf, noremap = true, silent = true }
   local nav = get_nav(buf)
-  local run_request = get_run_request(buf)
+  local runner = get_runner()
 
-  if run_request then
-    local k = config.get_keymap("sql_source", "run", "<CR>")
-    if k then
-      vim.keymap.set("n", k, run_request, keymap_opts)
-    end
+  -- Normal mode runs the statement at the cursor; visual mode runs the
+  -- selected statements. Both live here with the rest of the buffer keymaps.
+  local run_key = config.get_keymap("sql_source", "run", "<CR>")
+  if runner and run_key then
+    vim.keymap.set("n", run_key, runner.run_sql_request, keymap_opts)
+    vim.keymap.set("x", run_key, runner.run_visual_request, keymap_opts)
   end
 
   if nav then
