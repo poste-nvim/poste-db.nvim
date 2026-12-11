@@ -645,10 +645,7 @@ function M.navigate_to(conn_name, db_name)
       sql_state.db_browser.connection = root_nodes[1].name
     end
 
-    local conn_node = nil
-    for _, node in ipairs(root_nodes) do
-      if node.name == conn_name then conn_node = node; break end
-    end
+    local conn_node = util.find_connection(root_nodes, conn_name)
     if not conn_node then
       render_tree()
       notify.warn("Connection '" .. conn_name .. "' not found in connections.toml")
@@ -660,12 +657,7 @@ function M.navigate_to(conn_name, db_name)
     async.fetch_children(conn_node, function()
       conn_node.expanded = true
 
-      local db_node = nil
-      for _, child in ipairs(conn_node.children or {}) do
-        if child.node_type == "database" and child.name == db_name then
-          db_node = child; break
-        end
-      end
+      local db_node = util.find_child(conn_node, "database", db_name)
       if not db_node then
         vim.schedule(function()
           render_tree()
@@ -680,16 +672,7 @@ function M.navigate_to(conn_name, db_name)
         db_node.expanded = true
         vim.schedule(function()
           render_tree()
-          for i, node in ipairs(line_to_node) do
-            if node == db_node then
-              local target_line = i + HEADER_LINES
-              if vim.api.nvim_win_is_valid(browser_win) then
-                vim.api.nvim_set_current_win(browser_win)
-                vim.api.nvim_win_set_cursor(browser_win, { target_line, 0 })
-              end
-              break
-            end
-          end
+          util.position_node(db_node, line_to_node, browser_win, HEADER_LINES)
         end)
       end, search_dir)
     end, search_dir)
@@ -716,10 +699,7 @@ function M.navigate_to_table(conn_name, db_name, table_name, column_name)
       sql_state.db_browser.connection = root_nodes[1].name
     end
 
-    local conn_node = nil
-    for _, node in ipairs(root_nodes) do
-      if node.name == conn_name then conn_node = node; break end
-    end
+    local conn_node = util.find_connection(root_nodes, conn_name)
     if not conn_node then
       render_tree()
       notify.warn("Connection '" .. conn_name .. "' not found")
@@ -733,22 +713,9 @@ function M.navigate_to_table(conn_name, db_name, table_name, column_name)
         render_tree()
         local target_node = table_node
         if col_name and table_node.children then
-          for _, child in ipairs(table_node.children) do
-            if child.node_type == "column" and child.name == col_name then
-              target_node = child; break
-            end
-          end
+          target_node = util.find_child(table_node, "column", col_name) or target_node
         end
-        for i, n in ipairs(line_to_node) do
-          if n == target_node then
-            local target_line = i + HEADER_LINES
-            if vim.api.nvim_win_is_valid(browser_win) then
-              vim.api.nvim_set_current_win(browser_win)
-              vim.api.nvim_win_set_cursor(browser_win, { target_line, 0 })
-            end
-            break
-          end
-        end
+        util.position_node(target_node, line_to_node, browser_win, HEADER_LINES)
       end)
     end
 
@@ -757,12 +724,7 @@ function M.navigate_to_table(conn_name, db_name, table_name, column_name)
       render_tree()
       async.fetch_children(conn_node, function()
         conn_node.expanded = true
-        local found = nil
-        for _, child in ipairs(conn_node.children or {}) do
-          if child.node_type == "table" and child.name == bare_table then
-            found = child; break
-          end
-        end
+        local found = util.find_child(conn_node, "table", bare_table)
         if not found then vim.schedule(function() render_tree() end); return end
         found.loading = true
         vim.schedule(function() render_tree() end)
@@ -778,12 +740,7 @@ function M.navigate_to_table(conn_name, db_name, table_name, column_name)
     render_tree()
     async.fetch_children(conn_node, function()
       conn_node.expanded = true
-      local db_node = nil
-      for _, child in ipairs(conn_node.children or {}) do
-        if child.node_type == "database" and child.name == db_name then
-          db_node = child; break
-        end
-      end
+      local db_node = util.find_child(conn_node, "database", db_name)
       if not db_node then
         vim.schedule(function() render_tree(); notify.warn("Database '" .. (db_name or "?") .. "' not found") end)
         return
@@ -800,12 +757,7 @@ function M.navigate_to_table(conn_name, db_name, table_name, column_name)
         vim.schedule(function() render_tree() end)
         async.fetch_children(db_node, function()
           db_node.expanded = true
-          local schema_node = nil
-          for _, child in ipairs(db_node.children or {}) do
-            if child.node_type == "schema" and child.name == target_schema then
-              schema_node = child; break
-            end
-          end
+          local schema_node = util.find_child(db_node, "schema", target_schema)
           if not schema_node then
             vim.schedule(function() render_tree(); notify.warn("Schema '" .. target_schema .. "' not found") end)
             return
@@ -814,12 +766,7 @@ function M.navigate_to_table(conn_name, db_name, table_name, column_name)
           vim.schedule(function() render_tree() end)
           async.fetch_children(schema_node, function()
             schema_node.expanded = true
-            local table_node = nil
-            for _, child in ipairs(schema_node.children or {}) do
-              if child.node_type == "table" and child.name == bare_table then
-                table_node = child; break
-              end
-            end
+            local table_node = util.find_child(schema_node, "table", bare_table)
             if not table_node then
               vim.schedule(function() render_tree(); notify.warn("Table '" .. bare_table .. "' not found") end)
               return
@@ -837,12 +784,7 @@ function M.navigate_to_table(conn_name, db_name, table_name, column_name)
         vim.schedule(function() render_tree() end)
         async.fetch_children(db_node, function()
           db_node.expanded = true
-          local table_node = nil
-          for _, child in ipairs(db_node.children or {}) do
-            if child.node_type == "table" and child.name == bare_table then
-              table_node = child; break
-            end
-          end
+          local table_node = util.find_child(db_node, "table", bare_table)
           if not table_node then
             vim.schedule(function() render_tree(); notify.warn("Table not found") end)
             return
@@ -879,15 +821,9 @@ function M.open()
     actions.search_clear(make_context())
     render_tree()
     -- Focus cursor on first connection
-    for i, node in ipairs(line_to_node) do
-      if node.node_type == "connection" then
-        local target_line = i + HEADER_LINES
-        if vim.api.nvim_win_is_valid(browser_win) then
-          vim.api.nvim_set_current_win(browser_win)
-          vim.api.nvim_win_set_cursor(browser_win, { target_line, 0 })
-        end
-        break
-      end
+    local first_conn = root_nodes[1]
+    if first_conn then
+      util.position_node(first_conn, line_to_node, browser_win, HEADER_LINES)
     end
   end, search_dir)
 end

@@ -45,6 +45,50 @@ function M.find_table_node(line_to_node, start_idx)
   return nil
 end
 
+--- First child of `node` with `node_type` and `name`, or nil.
+--- @param node table|nil
+--- @param node_type string
+--- @param name string|nil
+--- @return table|nil
+function M.find_child(node, node_type, name)
+  for _, child in ipairs(node and node.children or {}) do
+    if child.node_type == node_type and child.name == name then
+      return child
+    end
+  end
+  return nil
+end
+
+--- Find a top-level connection node by name in a loaded root list.
+--- @param root_nodes table[]
+--- @param name string
+--- @return table|nil
+function M.find_connection(root_nodes, name)
+  return M.find_child({ children = root_nodes }, "connection", name)
+end
+
+--- Move the browser cursor to `node`'s rendered line. Call after render_tree(),
+--- which rebuilds line_to_node.
+--- @param node table
+--- @param line_to_node table[]
+--- @param browser_win number|nil
+--- @param header_lines number
+--- @return boolean moved
+function M.position_node(node, line_to_node, browser_win, header_lines)
+  for i, n in ipairs(line_to_node) do
+    if n == node then
+      if browser_win and vim.api.nvim_win_is_valid(browser_win) then
+        vim.api.nvim_set_current_win(browser_win)
+        local buf = vim.api.nvim_win_get_buf(browser_win)
+        local last = vim.api.nvim_buf_line_count(buf)
+        vim.api.nvim_win_set_cursor(browser_win, { math.min(i + header_lines, last), 0 })
+      end
+      return true
+    end
+  end
+  return false
+end
+
 --- Sync line_to_node with a freshly rendered line map, in place so every
 --- holder of the table sees the same content. Entries past the new map are
 --- dropped: a collapsed tree is shorter than the one it replaced, and the

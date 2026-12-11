@@ -71,3 +71,35 @@ describe("db_browser util run_ddl_and_refresh", function()
     assert.truthy(table.concat(notified, "\n"):find("boom", 1, true))
   end)
 end)
+
+describe("db_browser util navigation helpers", function()
+  it("find_child matches both node type and name", function()
+    local conn = { node_type = "connection", name = "c" }
+    local table_node = { node_type = "table", name = "c" }
+    local node = { children = { table_node, conn } }
+    assert.equals(conn, util.find_child(node, "connection", "c"))
+    assert.equals(table_node, util.find_child(node, "table", "c"))
+    assert.is_nil(util.find_child(node, "table", "missing"))
+    assert.is_nil(util.find_child(nil, "table", "c"))
+  end)
+
+  it("find_connection ignores a child whose name matches", function()
+    local child = { node_type = "table", name = "pg" }
+    local conn = { node_type = "connection", name = "pg" }
+    assert.equals(conn, util.find_connection({ { children = { child } }, conn }, "pg"))
+  end)
+
+  it("position_node moves the browser cursor to the matched line", function()
+    local target = { node_type = "table", name = "t" }
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "", "", "row", "target" })
+    local win = vim.api.nvim_open_win(buf, true, {
+      relative = "editor", width = 20, height = 4, row = 0, col = 0,
+    })
+    local ok = util.position_node(target, { {}, {}, {}, {}, target }, win, 3)
+    assert.is_true(ok)
+    assert.same({ 4, 0 }, vim.api.nvim_win_get_cursor(win))
+    vim.api.nvim_win_close(win, true)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+end)
