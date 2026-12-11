@@ -47,8 +47,10 @@ function M.count_affected_rows(body)
     return affected
   end
   for _, result in ipairs(body.results) do
-    if type(result) == "table" and type(result.affected_rows) == "number" then
-      affected = affected + result.affected_rows
+    if type(result) == "table" then
+      -- Shared reader: a non-finite count would be clamped by `%d`, and a
+      -- numeric string still is a count.
+      affected = affected + (require("poste-db.util").affected_rows(result.affected_rows) or 0)
     end
   end
   return affected
@@ -88,10 +90,13 @@ end
 --- @return string detail non-empty for everything but "ok"
 function M.commit_outcome(summary, body, errors)
   body = body or {}
-  if body.rolled_back then
+  -- `== true`, not truthiness: a decoded JSON null is the truthy vim.NIL, and
+  -- reading it as "rolled back"/"has error" logged a successful commit as a
+  -- failure and left edit_state dirty (the caller returns before clearing it).
+  if body.rolled_back == true then
     return "rolled_back", M.build_commit_error_message(body, errors)
   end
-  if body.has_error or (type(errors) == "table" and #errors > 0) then
+  if body.has_error == true or (type(errors) == "table" and #errors > 0) then
     return "error", M.build_commit_error_message(body, errors)
   end
   local affected = M.count_affected_rows(body)

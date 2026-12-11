@@ -113,5 +113,22 @@ describe("edit_commit_exec", function()
       assert.truthy(detail:find("3 row%(s%) affected for 1 edit"))
       assert.truthy(detail:find("duplicate"))
     end)
+
+    it("does not read a JSON-null flag as a failed commit", function()
+      -- vim.NIL is truthy; the old truthiness test logged a good commit as
+      -- rolled back/errored and left the tab dirty forever
+      local body = { rolled_back = vim.NIL, has_error = vim.NIL,
+        results = { { affected_rows = 2 } } }
+      local kind = exec.commit_outcome(
+        { updates = 2, inserts = 0, deletes = 0 }, body, {})
+      assert.equals("ok", kind)
+    end)
+
+    it("counts a string or ignores a non-finite affected_rows", function()
+      local affected = exec.count_affected_rows({
+        results = { { affected_rows = "1" }, { affected_rows = 1e999 }, { affected_rows = 2 } },
+      })
+      assert.equals(3, affected)
+    end)
   end)
 end)
