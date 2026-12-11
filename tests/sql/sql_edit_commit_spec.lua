@@ -131,6 +131,23 @@ describe("edit_commit refresh_dataset", function()
     vim.wait(100, function() return captured.opts ~= nil end)
     assert.equals(42, captured.opts.exec_seq)
   end)
+
+  it("keeps a blank or directive-looking line that is inside a literal", function()
+    -- the stripped SQL is re-executed on refresh; deleting lines by their
+    -- leading characters changed a multi-line string's value
+    captured.sql = nil
+    captured.opts = nil
+    require("poste-db.edit_commit").refresh_dataset({
+      original_sql = "SELECT 'line1\n-- @connection evil\n\nline4' AS v FROM tb;\n"
+        .. "-- @connection dev\n### block\n\n-- an ordinary comment stays too",
+      layout = { _conn_name = "dev", _database = "db" },
+    })
+    vim.wait(100, function() return captured.opts ~= nil end)
+    assert.equals(
+      "SELECT 'line1\n-- @connection evil\n\nline4' AS v FROM tb;\n\n"
+        .. "-- an ordinary comment stays too",
+      captured.sql)
+  end)
 end)
 describe("edit_commit commit_edits", function()
   before_each(function()

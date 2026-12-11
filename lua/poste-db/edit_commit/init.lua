@@ -85,13 +85,21 @@ function M.refresh_dataset(tab)
     conn_url = connections.resolve_connection_url(conn)
   end
 
-  -- Strip directives and ### markers from SQL, since original_sql
-  -- may contain the full buffer content (-- @connection, ###, etc.)
+  -- Strip directives and section markers from `original_sql` (the full
+  -- buffer), but only where they are what they look like. A line that merely
+  -- starts with `--` (or is blank) INSIDE a multi-line literal or
+  -- dollar-quoted body is the statement's data: the old line filter deleted
+  -- blank lines and `--` lines unconditionally and refreshed against rewritten
+  -- SQL. Everything else — blank lines, ordinary comments — is left intact.
+  local dml_guard = require("poste-db.dml_guard")
   local sql_lines = vim.split(sql, "\n", { plain = true })
+  local starts_in_code = dml_guard.line_starts_in_code(sql, false, true)
   local clean_sql_lines = {}
-  for _, line in ipairs(sql_lines) do
+  for i, line in ipairs(sql_lines) do
     local trimmed = line:match("^%s*(.*)$")
-    if trimmed ~= "" and not trimmed:match("^%-%-") and not const.is_section_marker(trimmed) then
+    local is_marker = starts_in_code[i]
+      and (const.is_section_marker(trimmed) or const.is_directive_comment(trimmed))
+    if not is_marker then
       table.insert(clean_sql_lines, line)
     end
   end

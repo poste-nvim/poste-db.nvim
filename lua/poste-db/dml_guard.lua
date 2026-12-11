@@ -223,15 +223,24 @@ local CLOSING_QUOTE = { squote = "'", dquote = '"', bquote = "`" }
 -- identifier chars (`$body$`); `$1` is a placeholder, not a tag.
 local DOLLAR_TAG = "^%$[%w_]*%$"
 
-function M.strip_non_code(sql, backslash_escapes, dash_comments)
+function M.strip_non_code(sql, backslash_escapes, dash_comments, line_states)
   if backslash_escapes == nil then backslash_escapes = true end
   if dash_comments == nil then dash_comments = true end
   local out = {}
   local i, n = 1, #sql
   local state = "code"
   local dollar_tag = nil
+  local line = 1
+  if line_states then line_states[1] = true end
   while i <= n do
     local c = sql:sub(i, i)
+    if c == "\n" and line_states then
+      -- The next line starts in code when this newline ends a line comment
+      -- (or sits in code); a newline inside a literal/block/dollar body keeps
+      -- the following line opaque.
+      line = line + 1
+      line_states[line] = (state == "code" or state == "line")
+    end
     if state == "code" then
       local nx = sql:sub(i + 1, i + 1)
       local tag = (c == "$") and sql:match(DOLLAR_TAG, i) or nil
@@ -288,6 +297,20 @@ function M.strip_non_code(sql, backslash_escapes, dash_comments)
     end
   end
   return table.concat(out)
+end
+
+--- One state per line of `sql`: true when the line's first byte is inside
+--- code (not a literal, comment or dollar body). Shared by callers that must
+--- drop whole lines only where a comment/marker is really a comment/marker —
+--- a `-- @connection` inside a multi-line literal is the literal's text.
+--- @param sql string
+--- @param backslash_escapes boolean|nil
+--- @param dash_comments boolean|nil
+--- @return boolean[]
+function M.line_starts_in_code(sql, backslash_escapes, dash_comments)
+  local states = {}
+  M.strip_non_code(sql, backslash_escapes, dash_comments, states)
+  return states
 end
 
 --- The driving DML verb of a statement shell: the verb either opens the
