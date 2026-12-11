@@ -188,6 +188,18 @@ function M.build_directive_lines(table_node, conn)
   return lines, cursor_offset
 end
 
+--- How this dialect spells a column type change. The two generators
+--- (`table_ops`'s prompt flow and `build_alter_column_sql` here) share this
+--- one classification so a new dialect is added once.
+--- @param dialect string
+--- @return "modify"|"bare"|"type"|"unsupported"
+function M.alter_type_style(dialect)
+  if const.is_mysql(dialect) or dialect == "clickhouse" then return "modify" end
+  if dialect == "mssql" then return "bare" end
+  if dialect == "sqlite" then return "unsupported" end
+  return "type"
+end
+
 --- Build ALTER COLUMN migration statements for a modified column.
 --- Spellings are per dialect (mirrors table_ops.gen_alter_type): postgres
 --- `ALTER COLUMN c TYPE t`, mysql/clickhouse `MODIFY COLUMN`, mssql bare

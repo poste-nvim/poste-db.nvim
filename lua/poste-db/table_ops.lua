@@ -5,7 +5,6 @@ local config = require("poste-db.config")
 local ident = require("poste-db.ident")
 local ops_sql = require("poste-db.db_browser.ops_sql")
 local notify = require("poste-db.notify")
-local const = require("poste-db.constants")
 
 local M = {}
 
@@ -97,13 +96,12 @@ end
 --- `ALTER COLUMN c t` (no TYPE). SQLite cannot alter types in place.
 local function gen_alter_type(table_name, col_name, new_type, dialect)
   local q = function(n) return quote(n, dialect) end
-  if const.is_mysql(dialect) then
+  local style = ops_sql.alter_type_style(dialect)
+  if style == "modify" then
     return string.format("ALTER TABLE %s MODIFY COLUMN %s %s;", q(table_name), q(col_name), new_type)
-  elseif dialect == "clickhouse" then
-    return string.format("ALTER TABLE %s MODIFY COLUMN %s %s;", q(table_name), q(col_name), new_type)
-  elseif dialect == "mssql" then
+  elseif style == "bare" then
     return string.format("ALTER TABLE %s ALTER COLUMN %s %s;", q(table_name), q(col_name), new_type)
-  elseif dialect == "sqlite" then
+  elseif style == "unsupported" then
     return string.format(
       "-- SQLite does not support ALTER COLUMN TYPE directly.\n"
       .. "-- Recreate %s to change %s to %s.",
