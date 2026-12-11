@@ -143,10 +143,17 @@ function M.append_header(scope, text)
   return lines
 end
 
---- Strip a leading `-- @connection x` directive the model may have copied in.
+--- Strip leading `-- @connection x` / `-- @database x` directives the model
+--- may have copied in. One pass over the leading block: the two anchored
+--- gsubs were order-dependent (`@database` above `@connection` kept the
+--- latter), so whichever order the model emitted changed the result.
 local function strip_directives(sql)
-  return (sql:gsub("^%s*%-%-%s*@connection%s+%S+%s*\n?", "")
-    :gsub("^%s*%-%-%s*@database%s+%S+%s*\n?", ""))
+  local rest = sql
+  while true do
+    local stripped = rest:gsub("^%s*%-%-%s*@%a+%s+%S+%s*\n?", "", 1)
+    if stripped == rest then return rest end
+    rest = stripped
+  end
 end
 
 --- Resolve the target connection. Priority: mention refs → the poste-ai chat

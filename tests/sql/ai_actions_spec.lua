@@ -111,6 +111,12 @@ describe("poste-db.ai.actions", function()
       assert.are.equal("SELECT 1", sql)
     end)
 
+    it("strips them in either order", function()
+      -- the two anchored gsubs left @connection behind when @database came first
+      local sql = actions._test.strip_directives("-- @database blog\n-- @connection my-blog\nSELECT 1")
+      assert.are.equal("SELECT 1", sql)
+    end)
+
     it("keeps plain SQL untouched", function()
       assert.are.equal("SELECT 1", actions._test.strip_directives("SELECT 1"))
     end)
