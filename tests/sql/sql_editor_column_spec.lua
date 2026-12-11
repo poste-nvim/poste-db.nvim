@@ -346,6 +346,13 @@ describe("editor column mssql primary key query", function()
     local explicit = column._test.build_pk_query("mssql", "orders", "ERP", "sales")
     assert.truthy(explicit:find("'sales'", 1, true))
   end)
+
+  it("escapes MySQL backslashes so the literal cannot swallow the query", function()
+    -- doubling only `'` let a name ending in `\` escape the closing quote
+    local q = column._test.build_pk_query("mysql", "x\\", "db", nil)
+    assert.truthy(q:find("'x\\\\'", 1, true), q)
+    assert.truthy(q:find("'db'", 1, true), q)
+  end)
 end)
 
 -- The layout's table_name/database/schema are decoded wire data (or copied

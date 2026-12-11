@@ -4,6 +4,7 @@
 local util = require("poste-db.util")
 local notify = require("poste-db.notify")
 local const = require("poste-db.constants")
+local ident = require("poste-db.ident")
 local M = {}
 
 local state = nil
@@ -27,9 +28,9 @@ local METADATA_QUERIES = {
         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
         JOIN pg_class cl ON cl.oid = i.indrelid
         JOIN pg_namespace n ON n.oid = cl.relnamespace
-        WHERE i.indisprimary AND cl.relname = '%s' AND n.nspname = '%s'
+        WHERE i.indisprimary AND cl.relname = %s AND n.nspname = %s
       ) pk ON pk.attname = c.column_name
-      WHERE c.table_name = '%s' AND c.table_schema = '%s'
+      WHERE c.table_name = %s AND c.table_schema = %s
     ]],
     mysql = [[
       SELECT c.COLUMN_NAME, c.COLUMN_DEFAULT, c.EXTRA,
@@ -38,11 +39,11 @@ local METADATA_QUERIES = {
       LEFT JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
         ON k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME
         AND k.CONSTRAINT_NAME = 'PRIMARY' AND k.TABLE_SCHEMA = c.TABLE_SCHEMA
-      WHERE c.TABLE_NAME = '%s'
+      WHERE c.TABLE_NAME = %s
     ]],
     sqlite = [[
       SELECT name AS column_name, dflt_value AS column_default, pk AS IS_PK
-      FROM pragma_table_info('%s')
+      FROM pragma_table_info(%s)
     ]],
     mssql = [[
       SELECT c.COLUMN_NAME AS column_name, c.COLUMN_DEFAULT AS column_default,
@@ -54,7 +55,7 @@ local METADATA_QUERIES = {
           SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
           WHERE CONSTRAINT_TYPE = 'PRIMARY KEY'
             AND TABLE_SCHEMA = c.TABLE_SCHEMA AND TABLE_NAME = c.TABLE_NAME)
-      WHERE c.TABLE_NAME = '%s' AND c.TABLE_SCHEMA = '%s'
+      WHERE c.TABLE_NAME = %s AND c.TABLE_SCHEMA = %s
     ]],
   },
   enums = {
@@ -66,7 +67,7 @@ local METADATA_QUERIES = {
     ]],
     mysql = [[
       SELECT COLUMN_NAME, COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
-      WHERE TABLE_NAME = '%s' AND DATA_TYPE = 'enum'
+      WHERE TABLE_NAME = %s AND DATA_TYPE = 'enum'
     ]],
   },
 }
@@ -98,11 +99,15 @@ local function build_pk_query(dialect, table_name, db, schema)
   schema = util.named(schema)
   local template = METADATA_QUERIES.primary_keys[dialect]
   if not template then return nil end
-  local safe_table = table_name:gsub("'", "''")
+  -- `quote_literal`, not `:gsub(\"'\")`: MySQL reads a backslash as an escape
+  -- inside the literal, so a table/schema name ending in `\` escaped the
+  -- closing quote and the rest of the query became part of the string.
+  local lit = function(s) return ident.quote_literal(s, dialect) end
+  local safe_table = lit(table_name)
   if const.is_mysql(dialect) then
     local sql = string.format(template, safe_table)
     if db and db ~= "" then
-      sql = sql .. string.format(" AND c.TABLE_SCHEMA = '%s'", db:gsub("'", "''"))
+      sql = sql .. string.format(" AND c.TABLE_SCHEMA = %s", lit(db))
     end
     return sql
   elseif dialect == "postgres" then
@@ -111,27 +116,27 @@ local function build_pk_query(dialect, table_name, db, schema)
     -- documents. Quote-aware split: `my-schema.users`, `"App".users` and
     -- `s$.t` all failed the old [%w_]+ pattern and silently queried
     -- table_schema = 'public' with the whole dotted string as the name.
-    local parts = require("poste-db.ident").split_qualified(table_name)
+    local parts = ident.split_qualified(table_name)
     local bare = table_name
     if parts then
       bare = parts[#parts]
       schema = schema or parts[#parts - 1]
     end
     schema = schema or "public"
-    safe_table = bare:gsub("'", "''")
-    local safe_schema = schema:gsub("'", "''")
+    safe_table = lit(bare)
+    local safe_schema = lit(schema)
     return string.format(template, safe_table, safe_schema, safe_table, safe_schema)
   elseif dialect == "sqlite" then
     return string.format(template, safe_table)
   elseif dialect == "mssql" then
-    local parts = require("poste-db.ident").split_qualified(table_name)
+    local parts = ident.split_qualified(table_name)
     local bare = table_name
     if parts then
       bare = parts[#parts]
       schema = schema or parts[#parts - 1]
     end
     schema = schema or "dbo"
-    return string.format(template, bare:gsub("'", "''"), schema:gsub("'", "''"))
+    return string.format(template, lit(bare), lit(schema))
   end
   return nil
 end
@@ -142,11 +147,12 @@ local function build_enum_query(dialect, table_name, db)
   db = util.named(db)
   local template = METADATA_QUERIES.enums[dialect]
   if not template then return nil end
-  local safe_table = table_name:gsub("'", "''")
+  local lit = function(s) return ident.quote_literal(s, dialect) end
+  local safe_table = lit(table_name)
   if const.is_mysql(dialect) then
     local sql = string.format(template, safe_table)
     if db and db ~= "" then
-      sql = sql .. string.format(" AND TABLE_SCHEMA = '%s'", db:gsub("'", "''"))
+      sql = sql .. string.format(" AND TABLE_SCHEMA = %s", lit(db))
     end
     return sql
   elseif dialect == "postgres" then
