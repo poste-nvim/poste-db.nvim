@@ -1,7 +1,8 @@
 --- Go-to-definition --- handlers for connection/database/table navigation.
---- Requires stay LAZY on purpose: sql_nav_spec stubs poste-db.context /
---- poste-db.db_browser through package.loaded, and a top-level require
---- would capture the real module before the stub lands.
+--- `context`, `db_browser` and `connections` stay LAZY on purpose:
+--- sql_nav_spec stubs them through package.loaded, and a top-level require
+--- would capture the real module before the stub lands. The leaf modules
+--- below carry no such stub.
 local detect = require("poste-db.nav.detect")
 local util = require("poste-db.util")
 local const = require("poste-db.constants")

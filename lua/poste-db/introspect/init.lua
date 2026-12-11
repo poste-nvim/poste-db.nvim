@@ -1,6 +1,5 @@
 --- SQL introspection utilities — float window display, column info, and DDL.
 ---
---- Extracted from sql/init.lua to reduce module size.
 --- Provides show_table_ddl() and supporting functions.
 
 local state = require("poste-db.state")
