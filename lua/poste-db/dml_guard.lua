@@ -136,7 +136,30 @@ end
 function M.compute(buf)
   local hits = {}
   local root = ts_stmt.root(buf)
-  if not root then return hits end
+  if not root then
+    -- The parser is optional. Without it the buffer lint used to disappear
+    -- entirely, though the run-time gate still fell back to the regex scan.
+    -- regex_scan's hits carry no line numbers, so place them on the line the
+    -- snippet occurs on (0-based), which is what the diagnostic wants.
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local text = table.concat(lines, "\n")
+    for _, hit in ipairs(M.regex_scan(text)) do
+      local lnum = 0
+      local at = text:find(hit.snippet, 1, true)
+      if at then
+        lnum = select(2, text:sub(1, at):gsub("\n", ""))
+      end
+      local end_lnum = lnum + select(2, hit.snippet:gsub("\n", ""))
+      hits[#hits + 1] = {
+        kind = hit.kind,
+        lnum = lnum,
+        col = 0,
+        end_lnum = end_lnum,
+        end_col = 0,
+      }
+    end
+    return hits
+  end
   for _, stmt in ipairs(container_tsnodes(root)) do
     local kind = M.missing_where(to_plain(stmt))
     if kind then
@@ -377,9 +400,9 @@ M.split_readings = split_readings
 --- parenthesized body that opens with DELETE/UPDATE (after an optional WITH
 --- naming chain) is scanned on its own before it goes.
 ---
---- This runs when tree-sitter is unavailable AND whenever the tree-sitter
---- pass found no risky statement (scan_text falls back to it on zero hits),
---- so it scans the text under BOTH quote-escape readings and unions the
+--- This runs when tree-sitter is unavailable, and `scan_text` always unions
+--- its hits with the tree-sitter pass, so it scans the text under BOTH
+--- quote-escape readings and unions the
 --- hits: the dialects disagree on whether `\'` escapes the quote, and either
 --- single reading can park an unfiltered DELETE inside a phantom literal. A
 --- confirm gate that over-flags one extra edge is fine; one that misses a

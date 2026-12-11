@@ -347,4 +347,26 @@ describe("dml_guard snippet", function()
   end)
 end)
 
+describe("dml_guard compute without a parser", function()
+  local saved = package.loaded["poste-db.ts_stmt"]
+
+  after_each(function()
+    package.loaded["poste-db.ts_stmt"] = saved
+  end)
+
+  it("falls back to the regex scan instead of reporting nothing", function()
+    -- a missing parser used to silence the buffer lint entirely
+    package.loaded["poste-db.ts_stmt"] = { root = function() return nil end }
+    package.loaded["poste-db.dml_guard"] = nil
+    local g = require("poste-db.dml_guard")
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "SELECT 1;", "DELETE FROM users;" })
+    local hits = g.compute(buf)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.equals(1, #hits)
+    assert.equals("delete", hits[1].kind)
+    assert.equals(1, hits[1].lnum)
+  end)
+end)
+
 return {}
