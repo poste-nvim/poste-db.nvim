@@ -6,6 +6,7 @@ local tree = require("poste-db.db_browser.tree")
 local async = require("poste-db.db_browser.async")
 local actions = require("poste-db.db_browser.actions")
 local util = require("poste-db.db_browser.util")
+local core_util = require("poste-db.util")
 local HEADER_LINES = require("poste-db.db_browser.icons").HEADER_LINES
 local notify = require("poste-db.db_browser.notify")
 local yank = require("poste-db.db_browser.yank")
@@ -586,9 +587,14 @@ local function setup_browser_buffer()
     local idx = buf_line - HEADER_LINES
     local node = util.find_table_node(line_to_node, idx)
     if not node then return nil end
+    local dialect = util.get_dialect(node, root_nodes)
+    local schema = core_util.named(node.meta and node.meta.schema)
     return {
-      table_name = node.name,
-      dialect = util.get_dialect(node, root_nodes),
+      -- The generated ALTER must name the table the browser shows. A bare
+      -- `table_name` followed search_path / the login's default schema, so
+      -- `ma` on `app.users` altered `public.users` (or failed).
+      table_name = schema and (schema .. "." .. node.name) or node.name,
+      dialect = dialect,
       source_buf = source_buf,
     }
   end)

@@ -29,6 +29,14 @@ describe("poste-db table_ops DDL generation", function()
       assert.equals('ALTER TABLE "t" ADD COLUMN "c" INT NOT NULL DEFAULT 0;',
         t.gen_add_column("t", "c", "INT", false, "0", "postgres"))
     end)
+    it("keeps a schema-qualified target from the browser context", function()
+      -- the browser hands `app.users`, so the ALTER must not fall back to
+      -- search_path (public)
+      assert.equals('ALTER TABLE "app"."users" ADD COLUMN "c" TEXT;',
+        t.gen_add_column("app.users", "c", "TEXT", true, nil, "postgres"))
+      assert.equals("ALTER TABLE [dbo].[users] ADD COLUMN [c] TEXT;",
+        t.gen_add_column("dbo.users", "c", "TEXT", true, nil, "mssql"))
+    end)
     it("omits both when nullable and no default", function()
       assert.equals('ALTER TABLE "t" ADD COLUMN "c" TEXT;',
         t.gen_add_column("t", "c", "TEXT", true, nil, "postgres"))

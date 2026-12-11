@@ -50,7 +50,10 @@ end
 --- Delegated to poste-db.ident so the two DDL generators in this repo cannot
 --- drift: this copy predated clickhouse and mssql and still double-quoted a
 --- clickhouse name, which that engine spells with backticks.
-local quote = ident.quote
+--- `quote_ref`, not `quote`: the browser hands a qualified target
+--- (`app.users`) so the ALTER does not follow search_path; `quote` would
+--- wrap the whole dotted string as one name.
+local quote = ident.quote_ref
 
 ---------------------------------------------------------------------------
 -- DDL generation (pure Lua — no CLI round-trip needed for simple DDL)
