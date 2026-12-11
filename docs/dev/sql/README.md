@@ -28,7 +28,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `health.lua` | `:checkhealth` — nvim version, binary probe + version, connections, parser |
 | `autocmds.lua` | Filetype detection, directive highlighting, buffer cleanup wiring |
 | `commands.lua` | `:PosteDb*` command definitions |
-| `buffer_setup.lua` | Buffer-local setup for poste_sql buffers |
+| `buffer_setup.lua` | Buffer-local setup for poste_sql buffers, including the normal/visual run keymap |
 
 ### SQL understanding
 
@@ -57,7 +57,7 @@ see `.opencode/skills/sql-architecture-harness/SKILL.md` for the house rules
 | `session_conn.lua` | Long-lived `poste session` pool (temp tables, `USE`, session vars persist across `<CR>`); keyed by conn_url + selected database, shared across buffers |
 | `exec_run.lua` / `file_exec.lua` | One-shot `poste exec-file` runs (editor/file entry) with NDJSON event parsing |
 | `ndjson.lua` | The jobstart stdout line framer both wire readers share (holds byte fragments, never decodes partial JSON) |
-| `sql_runner.lua` | Resultset request path used by the dataset R-refresh flows |
+| `sql_runner.lua` | SQL execution entry (`run_sql_request`/`run_visual_request`), statement routing and indicators |
 | `sql_runner/response.lua` | Response → statement results mapping, indicator placement, DDL cache invalidation |
 | `sql_runner/envelope.lua` | Shared response shape: one `result` event → result table, results → totals/query verdict; used by both transports |
 | `ddl.lua` | Dependency-free DDL classifier (`is_ddl`) shared by the response hook and AI code blocks |
@@ -212,7 +212,8 @@ cross-repo contracts are:
 | [Audit 2026-12-04](./audit-2026-12-04.md) | Round 10: comment-only visual blocks, cross-section Tree-sitter spans, `###` stripping, BOM `USE`, pagination-off sort/filter, TAB width, null envelope fields, shared verdict/browser guards |
 | [Audit 2026-12-06](./audit-2026-12-06.md) | Round 11: dialect backslash readings, session retry/cleanup safety, journal redaction, schema plumbing for edits, data-modifying CTE gate, shared NDJSON framer (O(n²) tail decode removed), width-budget floors, mtime connection cache |
 | [Audit 2026-12-08](./audit-2026-12-08.md) | Round 12: non-finite wire data across the response readers (and the silent journal loss), one block scanner / Tree-sitter parser / journal-once / diagnostics publisher, null-type and null-DDL render fixes, nav keyword-alias bug; continuation sweeps null `items`/`results` in introspect/copy/catalog/nav, `file_exec` per-event guards, log-viewer cell/O(n²) fixes, dialog newline flattening, one shared response envelope for both transports |
+| [Audit 2026-12-11](./audit-2026-12-11.md) | Round 13: JSON import string preservation + BOM sniffing, literal `[Auto]` imports, JSONB scalar edits, JSON-null defaults, buffer run-keymap ownership, shared confirm/stderr helpers, nav/search cycle removal, render hot-path caching |
 
 ---
 
-*SQL developer documentation — Last updated: 2026-12-08 (audit round 12 + continuation: non-finite wire readers, shared scanners/parsers/journal/envelope, null-render and null-item fixes, log-viewer render cost)*
+*SQL developer documentation — Last updated: 2026-12-11 (audit round 13: JSON import/edit fidelity, run-keymap ownership, shared dialog/stderr helpers, nav/search cycle, render hot-path caching)*
