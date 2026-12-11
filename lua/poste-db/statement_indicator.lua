@@ -37,11 +37,13 @@ function M.setup()
   state.apply_highlight_overrides({ "PosteDbSqlBoundary", "PosteDbSqlBoundaryGutter" })
 end
 
--- Last applied span (1-based, inclusive) so cursor moves inside the same
--- statement do zero work: no extmark clear/re-paint, no re-read.
+-- Last applied span (1-based, inclusive) plus the buffer tick it was painted
+-- for, so cursor moves inside the same statement do zero work: no extmark
+-- clear/re-paint, no re-read. The changedtick check keeps an edit from
+-- reusing a stale span.
 -- Keeps the boundary painting on the same redraw as the cursor, like
 -- the native cursorline.
-local _last_applied = { buf = nil, s = nil, e = nil }
+local _last_applied = { buf = nil, s = nil, e = nil, tick = nil }
 
 local function clear_all(buf)
   if buf and vim.api.nvim_buf_is_valid(buf) then
@@ -53,6 +55,7 @@ local function reset_last_applied()
   _last_applied.buf = nil
   _last_applied.s = nil
   _last_applied.e = nil
+  _last_applied.tick = nil
 end
 
 local function paint_background(buf, start, stop)
@@ -97,11 +100,21 @@ local function apply_range(buf, start, stop)
   _last_applied.buf = buf
   _last_applied.s = start + 1
   _last_applied.e = stop + 1
+  _last_applied.tick = vim.api.nvim_buf_get_changedtick(buf)
 end
 
 local function fetch_and_highlight(buf, cursor_line)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then
     reset_last_applied()
+    return
+  end
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  -- The span cache in ts_stmt is binary-searched; skip even that when the
+  -- cursor stayed inside the painted span and the buffer did not change.
+  if _last_applied.buf == buf
+    and _last_applied.tick == tick
+    and cursor_line >= _last_applied.s
+    and cursor_line <= _last_applied.e then
     return
   end
 
@@ -143,7 +156,8 @@ local function fetch_and_highlight(buf, cursor_line)
   -- Cursor still inside the already-painted span → nothing to repaint
   if _last_applied.buf == buf
     and _last_applied.s == s
-    and _last_applied.e == e then
+    and _last_applied.e == e
+    and _last_applied.tick == tick then
     return
   end
 

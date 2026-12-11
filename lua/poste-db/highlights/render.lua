@@ -288,11 +288,22 @@ function M.apply_edit_highlights(buf, tab)
     if not visible then return nil end
     return meta.data_start_line + visible - 1
   end
+  -- A row is often marked several times (added + modified, or many edited
+  -- cells); the buffer cannot change during this pass, so read each line once.
+  local line_cache = {}
+  local function line_at(line_idx)
+    local cached = line_cache[line_idx]
+    if cached == nil then
+      cached = vim.api.nvim_buf_get_lines(buf, line_idx - 1, line_idx, false)[1] or ""
+      line_cache[line_idx] = cached
+    end
+    return cached
+  end
 
   for row_idx, _ in pairs(es.deleted_rows) do
     local line_idx = line_of(row_idx)
     if line_idx and line_idx <= meta.data_end_line then
-      local line = vim.api.nvim_buf_get_lines(buf, line_idx - 1, line_idx, false)[1] or ""
+      local line = line_at(line_idx)
       vim.api.nvim_buf_set_extmark(buf, ns_edit, line_idx - 1, 0, {
         end_row = line_idx - 1,
         end_col = #line,
@@ -308,7 +319,7 @@ function M.apply_edit_highlights(buf, tab)
     if row_idx then
       local line_idx = line_of(row_idx)
       if line_idx and line_idx <= meta.data_end_line then
-        local line = vim.api.nvim_buf_get_lines(buf, line_idx - 1, line_idx, false)[1] or ""
+        local line = line_at(line_idx)
         vim.api.nvim_buf_set_extmark(buf, ns_edit, line_idx - 1, 0, {
           end_row = line_idx - 1,
           end_col = #line,
@@ -325,7 +336,7 @@ function M.apply_edit_highlights(buf, tab)
     if row_idx then
       local line_idx = line_of(row_idx)
       if line_idx and line_idx <= meta.data_end_line then
-        local line = vim.api.nvim_buf_get_lines(buf, line_idx - 1, line_idx, false)[1] or ""
+        local line = line_at(line_idx)
         local range = M.find_cell_range(line, mod.col + 1)
         if range then
           local ext_start = math.min(range.ext_start, #line)
@@ -350,7 +361,7 @@ function M.apply_edit_highlights(buf, tab)
     if row_idx and col_idx then
       local line_idx = line_of(row_idx)
       if line_idx and line_idx <= meta.data_end_line then
-        local line = vim.api.nvim_buf_get_lines(buf, line_idx - 1, line_idx, false)[1] or ""
+        local line = line_at(line_idx)
         local range = M.find_cell_range(line, col_idx + 1)
         if range then
           local ext_start = math.min(range.ext_start, #line)

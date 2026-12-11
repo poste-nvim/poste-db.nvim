@@ -440,6 +440,7 @@ end
 --- @return number[] widths Array of column display widths
 local function calc_column_widths(columns, rows, max_width, max_col_width, row_num_width)
   local widths = {}
+  local header_widths = {}
   local min_data_widths = {}
   for i, col in ipairs(columns) do
     -- A column element is wire data too: `"columns": [null]` / `[42]` used
@@ -449,6 +450,7 @@ local function calc_column_widths(columns, rows, max_width, max_col_width, row_n
     -- never appeared.
     local name = type(col) == "table" and util.named(col.name) or nil
     widths[i] = displaywidth(name)
+    header_widths[i] = widths[i]
     min_data_widths[i] = widths[i]
   end
 
@@ -526,8 +528,8 @@ local function calc_column_widths(columns, rows, max_width, max_col_width, row_n
           end
         end
       end
-      for i, col in ipairs(columns) do
-        local name_w = displaywidth(util.named(col.name))
+      for i = 1, #columns do
+        local name_w = header_widths[i]
         if name_w > widths[i] and slack > 0 then
           local grow = math.min(name_w - widths[i], slack)
           widths[i] = widths[i] + grow

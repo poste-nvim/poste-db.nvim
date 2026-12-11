@@ -14,6 +14,7 @@ local win = nil
 local entries = {}
 local expanded = {}
 local filter_text = ""
+local filter_lower = ""
 -- Per-entry text geometry, keyed by entry index. `build_lines`, the highlight
 -- pass and `_get_entry_at_line` all need the same counts; without the memo a
 -- cursor move re-split every expanded entry's SQL above the cursor.
@@ -91,13 +92,12 @@ end
 
 local function filter_matches(entry)
   if filter_text == "" then return true end
-  local lower = filter_text:lower()
   -- `entry.x or ""` keeps a JSON-null (truthy vim.NIL) and `:lower()` then
   -- indexes a userdata. Normalized journal rows never carry one, but a
   -- hand-built entry (the same shape the `_test` seam accepts) may.
   local function hit(v)
     local s = util.named(v)
-    return s ~= nil and s:lower():find(lower, 1, true) ~= nil
+    return s ~= nil and s:lower():find(filter_lower, 1, true) ~= nil
   end
   if hit(entry.table) or hit(entry.connection) or hit(entry.status)
       or hit(entry.database) or hit(entry.source) or hit(entry.sql) then
@@ -266,11 +266,13 @@ function M._set_entries(data)
   expanded = {}
   geom_cache = {}
   filter_text = ""
+  filter_lower = ""
 end
 
 --- Set filter text directly (for testing).
 function M._set_filter_text(text)
   filter_text = text
+  filter_lower = text:lower()
 end
 
 --- Set expanded state directly (for testing).
@@ -711,12 +713,14 @@ function M.set_filter()
   vim.ui.input({ prompt = "SQL log filter: ", default = filter_text }, function(input)
     if input == nil then return end
     filter_text = input
+    filter_lower = input:lower()
     render()
   end)
 end
 
 function M.clear_filter()
   filter_text = ""
+  filter_lower = ""
   render()
 end
 
@@ -884,6 +888,7 @@ function M.clear_logs()
   entries = {}
   expanded = {}
   filter_text = ""
+  filter_lower = ""
   geom_cache = {}
   render()
   -- The in-memory view is always cleared; only claim the file itself is
@@ -903,6 +908,7 @@ function M.toggle()
   entries = load_entries()
   expanded = {}
   filter_text = ""
+  filter_lower = ""
   geom_cache = {}
   buf, win = float_window.open({
     filetype = "poste_db_log",
