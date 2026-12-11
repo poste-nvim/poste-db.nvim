@@ -45,6 +45,19 @@ describe("nav_detect", function()
     assert.is_nil(detect.resolve_detected_table_target({ tables = { vim.NIL } }, "x", 0, "x", ctx))
   end)
 
+  it("does not raise on a scalar table entry in the column/keyword branches", function()
+    -- the final `bare(tables[1], ...)` indexed the element directly; one
+    -- `"tables": [42]` from a desynced detector crashed `gd` instead of
+    -- answering "no target"
+    local ctx = { connection = "conn", database = "blog" }
+    for _, kind in ipairs({ "column", "keyword" }) do
+      for _, entry in ipairs({ 42, vim.NIL, "users" }) do
+        assert.is_nil(detect.resolve_detected_table_target(
+          { ctx_type = kind, tables = { entry } }, "select x", 8, "x", ctx))
+      end
+    end
+  end)
+
   it("returns nil for a null or non-string ctx_data", function()
     -- A decoded null is truthy and `:lower()` raised on it inside the alias
     -- resolution, taking go-to-definition down.

@@ -39,7 +39,11 @@ end
 --- A detect entry's bare name field: quotes stripped, nil preserved (NOT ""
 --- — callers chain these into `or` fallbacks, and "" is truthy in Lua).
 local function bare(t, field)
-  local v = t and t[field]
+  -- A decoded listing can carry `[null]`/`[42]`; `t[field]` on a non-table
+  -- raised inside the go-to-definition path (the introspect sibling already
+  -- reads every entry through `util.result_entry`).
+  if type(t) ~= "table" then return nil end
+  local v = t[field]
   if type(v) ~= "string" then return nil end
   -- unquote_ident answers "" for a non-string and for `""`; both mean "no
   -- name", and "" would defeat the caller's `or cword` fallback.
