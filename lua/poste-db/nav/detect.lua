@@ -92,33 +92,10 @@ local function word_after_dot(line_text, end_col)
 end
 
 function M.extract_sql_block(all_lines, line_num, line_text, end_col)
-  local block_start, block_end = lex.find_block_bounds(all_lines, line_num)
-  if not (block_start <= line_num and line_num <= block_end) then
-    return nil
-  end
-
-  local before_parts = {}
-  for i = block_start, line_num - 1 do
-    before_parts[#before_parts + 1] = all_lines[i] or ""
-  end
-  before_parts[#before_parts + 1] = line_text:sub(1, end_col)
-
-  local offset = #table.concat(before_parts, "\n")
-  if offset > 0 then
-    offset = offset - 1
-  end
-
-  local block_parts = {}
-  for i = block_start, block_end do
-    block_parts[#block_parts + 1] = all_lines[i] or ""
-  end
-
-  return {
-    block_start = block_start,
-    block_end = block_end,
-    offset = offset,
-    sql_text = table.concat(block_parts, "\n"),
-  }
+  -- `line_text` is the same line the caller read; the shared builder takes it
+  -- from `all_lines` so the two scanners cannot disagree about which line the
+  -- offset is measured against.
+  return lex.block_payload(all_lines, line_num, end_col)
 end
 
 function M.resolve_detected_table_target(parsed, line_text, end_col, cword, full_ctx)

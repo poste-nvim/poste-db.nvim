@@ -14,6 +14,7 @@ describe("nav_detect", function()
       block_end = 3,
       offset = 5,
       sql_text = "select\nfrom authors",
+      line_text = "select",
     }, info)
   end)
 

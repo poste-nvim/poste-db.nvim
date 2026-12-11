@@ -336,4 +336,51 @@ function M.find_block_for_line(lines, line_num)
   return (M.find_block_bounds(lines, line_num))
 end
 
+--- The section around `line_num` plus the byte offset of a cursor in it.
+--- `nav/detect.extract_sql_block` and `introspect/detect.build_detect_payload`
+--- were the same loop twice; a change to how a line is joined or the offset is
+--- counted had to land in both. `end_col` is the 0-based index just past the
+--- cursor word on its line (omitted: the whole line).
+--- @param all_lines string[]
+--- @param line_num number 1-based
+--- @param end_col number|nil
+--- @return table|nil { block_start, block_end, offset, sql_text, line_text }
+function M.block_payload(all_lines, line_num, end_col)
+  local block_start, block_end = M.find_block_bounds(all_lines, line_num)
+  if not (block_start <= line_num and line_num <= block_end) then
+    return nil
+  end
+
+  local line_text = all_lines[line_num] or ""
+  local before_parts = {}
+  for i = block_start, line_num - 1 do
+    before_parts[#before_parts + 1] = all_lines[i] or ""
+  end
+  if end_col then
+    before_parts[#before_parts + 1] = line_text:sub(1, end_col)
+  else
+    before_parts[#before_parts + 1] = line_text
+  end
+
+  -- 1-based byte position of the cursor in the joined block; the binary
+  -- expects a 0-based offset.
+  local offset = #table.concat(before_parts, "\n")
+  if offset > 0 then
+    offset = offset - 1
+  end
+
+  local block_parts = {}
+  for i = block_start, block_end do
+    block_parts[#block_parts + 1] = all_lines[i] or ""
+  end
+
+  return {
+    block_start = block_start,
+    block_end = block_end,
+    offset = offset,
+    sql_text = table.concat(block_parts, "\n"),
+    line_text = line_text,
+  }
+end
+
 return M
